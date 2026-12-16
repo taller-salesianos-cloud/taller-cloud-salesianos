@@ -1,0 +1,122 @@
+name: deploy
+
+# Cuándo se ejecuta:
+#   - En cada Pull Request: solo "plan" en los tres entornos (no cambia nada).
+#   - Al hacer merge a main: despliega dev -> pre -> pro (pro pide aprobación).
+on:
+  pull_request:
+    paths: ["infra/**", "app/**", ".github/workflows/**"]
+  push:
+    branches: [main]
+    paths: ["infra/**", "app/**", ".github/workflows/**"]
+  workflow_dispatch:
+
+permissions:
+  id-token: write # para entrar en AWS con OIDC, sin claves
+  contents: read
+
+# Nunca dos despliegues a la vez
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_VERSION: "^1.10"
+
+defaults:
+  run:
+    working-directory: infra
+
+jobs:
+  # ---------------- PULL REQUEST: plan en los tres entornos ----------------
+  plan:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        entorno: [dev, pre, pro]
+    name: plan (${{ matrix.entorno }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+      - name: Init
+        run: terraform init -backend-config=envs/${{ matrix.entorno }}.backend.hcl -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="region=${{ vars.AWS_REGION }}"
+      - name: Validate
+        run: terraform validate
+      - name: Plan
+        run: terraform plan -lock=false -var-file=envs/comun.tfvars -var-file=envs/${{ matrix.entorno }}.tfvars
+
+  # ---------------- MERGE A MAIN: dev ----------------
+  dev:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - name: Init
+        run: terraform init -backend-config=envs/dev.backend.hcl -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="region=${{ vars.AWS_REGION }}"
+      - name: Apply
+        run: terraform apply -auto-approve -var-file=envs/comun.tfvars -var-file=envs/dev.tfvars
+      - name: Prueba tras el despliegue
+        run: ../scripts/prueba-despliegue.sh "$(terraform output -raw api_url)"
+
+  # ---------------- pre: solo si dev ha ido bien ----------------
+  pre:
+    needs: dev
+    runs-on: ubuntu-latest
+    environment: pre
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - name: Init
+        run: terraform init -backend-config=envs/pre.backend.hcl -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="region=${{ vars.AWS_REGION }}"
+      - name: Apply
+        run: terraform apply -auto-approve -var-file=envs/comun.tfvars -var-file=envs/pre.tfvars
+      - name: Prueba tras el despliegue
+        run: ../scripts/prueba-despliegue.sh "$(terraform output -raw api_url)"
+
+  # ---------------- pro: solo si pre ha ido bien Y alguien lo aprueba ----------------
+  # La aprobación se configura en GitHub: Settings > Environments > pro > Required reviewers
+  pro:
+    needs: pre
+    runs-on: ubuntu-latest
+    environment: pro
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - name: Init
+        run: terraform init -backend-config=envs/pro.backend.hcl -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="region=${{ vars.AWS_REGION }}"
+      - name: Apply
+        run: terraform apply -auto-approve -var-file=envs/comun.tfvars -var-file=envs/pro.tfvars
+      - name: Prueba tras el despliegue
+        run: ../scripts/prueba-despliegue.sh "$(terraform output -raw api_url)"

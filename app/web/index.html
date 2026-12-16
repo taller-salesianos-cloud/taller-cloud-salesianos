@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Encuesta · Taller Cloud</title>
+<script src="config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  :root { --ink:#0E1726; --paper:#F5F3EE; --acc:#B04A05; --line:#D9D3C5; --body:#3E4A5C; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--paper); color:var(--ink); }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 20px 48px; }
+  .env { display:inline-block; font: 600 14px/1 ui-monospace, monospace; letter-spacing:.08em; padding:8px 12px; border-radius:8px; color:#fff; }
+  .env.dev { background:#2F6F4E; } .env.pre { background:#B04A05; } .env.pro { background:var(--ink); }
+  h1 { font-size: 28px; line-height:1.2; margin: 16px 0 24px; }
+  .options { display:grid; gap:12px; }
+  button { font: 600 20px/1.2 inherit; font-family:inherit; padding:18px; border-radius:14px; border:2px solid var(--line); background:#FCFBF8; color:var(--ink); cursor:pointer; }
+  button:active { transform: scale(.98); }
+  button:disabled { opacity:.6; }
+  .msg { min-height: 24px; margin: 16px 0; font-weight:600; }
+  .msg.ok { color:#2F6F4E; } .msg.error { color:#A3231F; }
+  .row { margin: 10px 0; }
+  .label { display:flex; justify-content:space-between; font-weight:600; margin-bottom:6px; }
+  .track { height: 14px; background:#E6E1D6; border-radius:7px; overflow:hidden; }
+  .bar { height:100%; background:var(--acc); width:0; transition: width .4s ease; }
+  .total { color:var(--body); margin-top:12px; }
+  /* Vista para proyectar */
+  body.proyector main { max-width: 1400px; display:grid; grid-template-columns: 1fr 420px; gap: 64px; align-items:center; min-height:100vh; }
+  body.proyector h1 { font-size: 52px; }
+  body.proyector .options, body.proyector .msg { display:none; }
+  body.proyector .label { font-size: 28px; }
+  body.proyector .track { height: 28px; border-radius:14px; }
+  #qrbox { display:none; text-align:center; }
+  body.proyector #qrbox { display:block; }
+  #qr { background:#fff; padding:20px; border-radius:20px; display:inline-block; }
+  #qrbox p { font-size: 24px; font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <span id="env" class="env">…</span>
+    <h1 id="pregunta">Cargando la encuesta…</h1>
+    <div id="opciones" class="options"></div>
+    <p id="msg" class="msg" role="status"></p>
+    <div id="resultados"></div>
+    <p id="total" class="total"></p>
+  </section>
+  <aside id="qrbox">
+    <div id="qr"></div>
+    <p>Escanea y vota</p>
+  </aside>
+</main>
+<script>
+  const cfg = window.ENCUESTA || {};
+  const api = cfg.apiUrl;
+  const proyector = new URLSearchParams(location.search).has("proyector");
+  if (proyector) document.body.classList.add("proyector");
+
+  const envEl = document.getElementById("env");
+  envEl.textContent = (cfg.environment || "?").toUpperCase();
+  envEl.classList.add(cfg.environment || "dev");
+
+  const msg = document.getElementById("msg");
+  let opcionesPintadas = "";
+
+  function pintar(data) {
+    document.getElementById("pregunta").textContent = data.pregunta;
+    const nombres = data.resultados.map(r => r.opcion).join("|");
+    if (nombres !== opcionesPintadas) {
+      const cont = document.getElementById("opciones");
+      cont.innerHTML = "";
+      data.resultados.forEach(r => {
+        const b = document.createElement("button");
+        b.textContent = r.opcion;
+        b.onclick = () => votar(r.opcion, b);
+        cont.appendChild(b);
+      });
+      opcionesPintadas = nombres;
+    }
+    const max = Math.max(1, ...data.resultados.map(r => r.votos));
+    const res = document.getElementById("resultados");
+    res.innerHTML = "";
+    data.resultados.forEach(r => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const label = document.createElement("div");
+      label.className = "label";
+      const n = document.createElement("span"); n.textContent = r.opcion;
+      const v = document.createElement("span"); v.textContent = r.votos;
+      label.append(n, v);
+      const track = document.createElement("div"); track.className = "track";
+      const bar = document.createElement("div"); bar.className = "bar";
+      bar.style.width = (100 * r.votos / max) + "%";
+      track.appendChild(bar);
+      row.append(label, track);
+      res.appendChild(row);
+    });
+    document.getElementById("total").textContent = data.total + " votos";
+  }
+
+  async function cargar() {
+    try {
+      const r = await fetch(api + "/results");
+      if (!r.ok) throw new Error(r.status);
+      pintar(await r.json());
+    } catch (e) {
+      document.getElementById("pregunta").textContent = "No se pueden cargar los resultados (" + e.message + ")";
+    }
+  }
+
+  async function votar(opcion, boton) {
+    boton.disabled = true;
+    try {
+      const r = await fetch(api + "/vote", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ opcion })
+      });
+      if (!r.ok) throw new Error(r.status);
+      pintar(await r.json());
+      msg.textContent = "¡Voto registrado!";
+      msg.className = "msg ok";
+    } catch (e) {
+      msg.textContent = "Error al votar (" + e.message + "). Soporte ya está avisado.";
+      msg.className = "msg error";
+    } finally {
+      boton.disabled = false;
+    }
+  }
+
+  if (proyector && window.QRCode) {
+    new QRCode(document.getElementById("qr"), {
+      text: location.origin + location.pathname,
+      width: 380, height: 380
+    });
+  }
+
+  cargar();
+  setInterval(cargar, proyector ? 2000 : 4000);
+</script>
+</body>
+</html>
