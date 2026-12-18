@@ -11,7 +11,7 @@ locals {
       # se quita "dynamodb:PutItem". Ya no se pueden crear matrículas,
       # pero el servicio de consulta sigue funcionando.
       dynamodb_actions = [
-        #"dynamodb:PutItem",
+        "dynamodb:PutItem",
         "dynamodb:UpdateItem",
       ]
     }
