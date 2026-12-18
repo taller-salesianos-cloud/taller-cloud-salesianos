@@ -29,6 +29,10 @@ env:
   TF_IN_AUTOMATION: "true"
   TF_VERSION: "~1.17"
   TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }} # el correo no está en Git
+  # Cada entorno en SU cuenta de AWS. Los IDs están en la variable AWS_ACCOUNTS
+  # de GitHub ({"dev": "...", "pre": "...", "pro": "..."}), no en el repo.
+  # Terraform comprueba además que las credenciales son de esta cuenta.
+  TF_VAR_aws_account_id: ${{ fromJSON(vars.AWS_ACCOUNTS)[inputs.entorno] }}
   VAR_FILES: -var-file=envs/comun.tfvars -var-file=envs/${{ inputs.entorno }}/terraform.tfvars
 
 defaults:
@@ -48,10 +52,14 @@ jobs:
             dev/plan|dev/apply|dev/destroy|pre/plan|pre/apply|pre/destroy|pro/plan|pro/apply|pro/destroy) ;;
             *) echo "::error::Entorno o acción no válidos: ${{ inputs.entorno }}/${{ inputs.accion }}"; exit 1 ;;
           esac
+      - name: Ocultar la cuenta en los logs
+        working-directory: .
+        run: echo "::add-mask::$TF_VAR_aws_account_id"
       - uses: actions/checkout@v4
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          # Rol de SOLO LECTURA: el plan no puede cambiar nada
+          role-to-assume: arn:aws:iam::${{ env.TF_VAR_aws_account_id }}:role/github-matriculas-plan
           aws-region: ${{ vars.AWS_REGION }}
       - uses: hashicorp/setup-terraform@v3
         with:
@@ -60,14 +68,13 @@ jobs:
       - name: Formato
         run: terraform fmt -check -recursive
       - name: Init
-        run: terraform init -input=false -backend-config=envs/${{ inputs.entorno }}/backend.hcl -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+        run: terraform init -input=false -backend-config=envs/${{ inputs.entorno }}/backend.hcl -backend-config="bucket=matriculas-tfstate-${{ env.TF_VAR_aws_account_id }}"
       - name: Validate
         run: terraform validate
       - name: Plan
-        # En las Pull Requests no se bloquea el estado: solo se mira
+        # Sin bloquear el estado: el rol de plan solo puede leer
         run: >-
-          terraform plan -input=false -no-color
-          ${{ inputs.accion == 'plan' && '-lock=false' || '' }}
+          terraform plan -input=false -no-color -lock=false
           ${{ inputs.accion == 'destroy' && '-destroy' || '' }}
           $VAR_FILES | tee plan.txt
       - name: Plan en el resumen del job
@@ -94,17 +101,22 @@ jobs:
       group: apply-${{ inputs.entorno }}
       cancel-in-progress: false
     steps:
+      - name: Ocultar la cuenta en los logs
+        working-directory: .
+        run: echo "::add-mask::$TF_VAR_aws_account_id"
       - uses: actions/checkout@v4
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          # Rol de DESPLIEGUE: AWS solo deja usarlo desde el environment de este
+          # entorno. En pro, este job no arranca hasta que alguien lo aprueba.
+          role-to-assume: arn:aws:iam::${{ env.TF_VAR_aws_account_id }}:role/github-matriculas-apply
           aws-region: ${{ vars.AWS_REGION }}
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
       - name: Init
-        run: terraform init -input=false -backend-config=envs/${{ inputs.entorno }}/backend.hcl -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+        run: terraform init -input=false -backend-config=envs/${{ inputs.entorno }}/backend.hcl -backend-config="bucket=matriculas-tfstate-${{ env.TF_VAR_aws_account_id }}"
       - name: ${{ inputs.accion == 'destroy' && 'Destroy' || 'Apply' }}
         # No se reutiliza el fichero del plan a propósito: lleva las contraseñas
         # de Cognito en claro y en un repo público los artefactos los ve cualquiera.

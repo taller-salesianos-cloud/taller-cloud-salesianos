@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Configura GitHub para el taller. Se ejecuta UNA vez, después de:
 #   1. Crear la organización en https://github.com/account/organizations/new (plan Free).
-#   2. Aplicar el bootstrap (cd bootstrap && terraform apply).
+#   2. Aplicar el bootstrap en las tres cuentas (./scripts/bootstrap.sh dev|pre|pro).
 #   3. Hacer commit de todo en main.
 #
 # Qué hace:
 #   - Crea el repositorio público en la organización y sube main.
-#   - Variables de Actions: AWS_ROLE_ARN, TF_STATE_BUCKET, AWS_REGION (y ALERT_EMAIL si se pasa).
+#   - Variables de Actions: AWS_ACCOUNTS (cuenta de cada entorno, sacada de los
+#     perfiles jag-dev/jag-pre/jag-prod), AWS_REGION y ALERT_EMAIL si se pasa.
 #   - Entornos dev, pre y pro: solo se despliegan desde main; pro con aprobación obligatoria.
 #   - Protege main: solo con Pull Request y con los tres planes en verde.
 #
@@ -27,11 +28,10 @@ fi
 git remote get-url origin >/dev/null 2>&1 || git remote add origin "https://github.com/$R.git"
 git push -u origin main
 
-echo ">> 2. Variables de Actions (salidas del bootstrap)"
-salida() { terraform -chdir=bootstrap output -raw "$1"; }
-gh variable set AWS_ROLE_ARN -R "$R" -b "$(salida aws_role_arn)"
-gh variable set TF_STATE_BUCKET -R "$R" -b "$(salida tf_state_bucket)"
-gh variable set AWS_REGION -R "$R" -b "$(salida aws_region)"
+echo ">> 2. Variables de Actions (una cuenta de AWS por entorno)"
+cuenta() { aws configure get sso_account_id --profile "$1"; }
+gh variable set AWS_ACCOUNTS -R "$R" -b "{\"dev\":\"$(cuenta jag-dev)\",\"pre\":\"$(cuenta jag-pre)\",\"pro\":\"$(cuenta jag-prod)\"}"
+gh variable set AWS_REGION -R "$R" -b "eu-west-1"
 if [ -n "${ALERT_EMAIL:-}" ]; then gh variable set ALERT_EMAIL -R "$R" -b "$ALERT_EMAIL"; fi
 
 echo ">> 3. Entornos (pro con aprobación de $APROBADOR)"

@@ -32,7 +32,7 @@ Todo es serverless: si nadie usa la app, no se paga. Se crea tres veces, una por
 
 | Carpeta | Qué es |
 |---|---|
-| `bootstrap/` | Se aplica **una vez** desde tu portátil: bucket del estado de Terraform y acceso de GitHub a AWS con OIDC. |
+| `bootstrap/` | Se aplica **una vez en cada cuenta** desde tu portátil: bucket del estado de Terraform y acceso de GitHub a AWS con OIDC (rol de plan y rol de apply). |
 | `infra/` | La aplicación en Terraform. Un fichero por pieza: `storage.tf`, `lambda.tf`, `api.tf`, `cognito.tf`, `web.tf` (S3 + CloudFront) y `monitoring.tf`. |
 | `infra/envs/` | `comun.tfvars` (lo que comparten los tres, como los ciclos) y una carpeta por entorno (`dev/`, `pre/`, `pro/`) con su `terraform.tfvars` y su `backend.hcl` (dónde se guarda su estado). |
 | `app/lambda/` | Los dos microservicios en Python: `alta.py` y `consulta.py`. |
@@ -45,19 +45,36 @@ Todo es serverless: si nadie usa la app, no se paga. Se crea tres veces, una por
 
 ### 1. AWS
 
-1. Usa tu **cuenta personal** de AWS, nunca una de la empresa.
-2. Crea una **alerta de presupuesto** (por ejemplo, 5 $) en Billing → Budgets.
-3. Ten configurada la AWS CLI en tu portátil (`aws sts get-caller-identity` tiene que responder).
+**Cada entorno vive en su propia cuenta de AWS**, como en una empresa: un error en dev no puede tocar pro.
 
-### 2. Bootstrap (una sola vez)
+| Entorno | Cuenta | Perfil de AWS CLI |
+|---|---|---|
+| dev | `jag-dev` | `jag-dev` |
+| pre | `jag-pre` | `jag-pre` |
+| pro | `jag-prod` | `jag-prod` |
+
+1. Usa tus **cuentas personales** de AWS, nunca las de la empresa.
+2. Crea una **alerta de presupuesto** (por ejemplo, 5 $) en Billing → Budgets.
+3. Inicia sesión en la AWS CLI: `aws sso login --sso-session jag`.
+
+Los scripts (`tf.sh`, `bootstrap.sh`, `reset-matriculas.sh`) eligen el perfil según el entorno e **ignoran el `AWS_PROFILE` que tengas exportado**. Además, Terraform comprueba la cuenta (`allowed_account_ids`): si las credenciales son de otra cuenta, se para antes de tocar nada.
+
+### 2. Bootstrap (una vez en cada cuenta)
 
 ```bash
-cd bootstrap
-terraform init
-terraform apply   # repo por defecto: taller-salesianos-cloud/taller-cloud-salesianos
+./scripts/bootstrap.sh dev
+./scripts/bootstrap.sh pre
+./scripts/bootstrap.sh pro
 ```
 
-Apunta las tres salidas: `aws_role_arn`, `tf_state_bucket` y `aws_region`.
+En cada cuenta crea:
+- El bucket del estado de Terraform (`matriculas-tfstate-<cuenta>`).
+- La conexión OIDC con GitHub.
+- Dos roles para GitHub Actions:
+  - **`github-matriculas-plan`**: solo lectura. Lo usan los planes, también los de las Pull Requests.
+  - **`github-matriculas-apply`**: despliega. **AWS solo deja usarlo desde el environment de GitHub de su entorno.** El de pro, solo desde el job que alguien ha aprobado.
+
+El estado del bootstrap es local, un workspace por cuenta (`bootstrap/terraform.tfstate.d/<entorno>/`).
 
 ### 3. GitHub
 
@@ -68,7 +85,7 @@ Apunta las tres salidas: `aws_role_arn`, `tf_state_bucket` y `aws_region`.
    ```
    El script:
    - Crea el repositorio **público** en la organización y sube `main`. Las aprobaciones de entorno son gratis en repositorios públicos.
-   - Crea las variables `AWS_ROLE_ARN`, `TF_STATE_BUCKET`, `AWS_REGION` (salidas del bootstrap) y `ALERT_EMAIL`.
+   - Crea las variables `AWS_ACCOUNTS` (la cuenta de cada entorno, sacada de tus perfiles; no está en el repo), `AWS_REGION` y `ALERT_EMAIL`.
    - Crea los entornos `dev`, `pre` y `pro`, que solo se despliegan desde `main`. **`pro` pide aprobación obligatoria** (por defecto la tuya; para otra persona: `APROBADOR=usuario`).
    - Protege `main`: solo se cambia con Pull Request y con los planes de los tres entornos en verde.
 
@@ -94,29 +111,35 @@ Ficheros: `.github/workflows/deploy.yml` y `destroy.yml` deciden qué se hace y 
 
 ### 5. Probar en local (antes de tocar GitHub)
 
-El estado de los tres entornos va en **un solo bucket**, cada uno en su prefijo:
+Cada cuenta tiene su bucket de estado, y dentro el entorno va en su prefijo:
 
 ```
-s3://matriculas-tfstate-<cuenta>/
-├── dev/matriculas/terraform.tfstate
-├── pre/matriculas/terraform.tfstate
-└── pro/matriculas/terraform.tfstate
+jag-dev  → s3://matriculas-tfstate-<cuenta dev>/dev/matriculas/terraform.tfstate
+jag-pre  → s3://matriculas-tfstate-<cuenta pre>/pre/matriculas/terraform.tfstate
+jag-prod → s3://matriculas-tfstate-<cuenta pro>/pro/matriculas/terraform.tfstate
 ```
 
-A mano, igual que lo hace el pipeline (ejemplo con dev):
+Lo más cómodo es el atajo, que elige el perfil y la cuenta del entorno:
+
+```bash
+./scripts/tf.sh dev plan
+./scripts/tf.sh dev apply
+./scripts/tf.sh dev output
+```
+
+A mano, igual que lo hace el pipeline (ejemplo con pre):
 
 ```bash
 cd infra
+export AWS_PROFILE=jag-pre
+export TF_VAR_aws_account_id=$(aws configure get sso_account_id --profile jag-pre)   # Terraform comprueba la cuenta
 export TF_VAR_alert_email=tu@correo   # opcional
 terraform init -reconfigure \
-  -backend-config=envs/dev/backend.hcl \
-  -backend-config="bucket=matriculas-tfstate-$(aws sts get-caller-identity --query Account --output text)"
-terraform plan  -var-file=envs/comun.tfvars -var-file=envs/dev/terraform.tfvars
-terraform apply -var-file=envs/comun.tfvars -var-file=envs/dev/terraform.tfvars
-terraform output
+  -backend-config=envs/pre/backend.hcl \
+  -backend-config="bucket=matriculas-tfstate-$TF_VAR_aws_account_id"
+terraform plan  -var-file=envs/comun.tfvars -var-file=envs/pre/terraform.tfvars
+terraform apply -var-file=envs/comun.tfvars -var-file=envs/pre/terraform.tfvars
 ```
-
-Para cambiar de entorno, repite el `init -reconfigure` con la carpeta de otro entorno. El atajo `./scripts/tf.sh dev plan|apply|output` hace exactamente esto.
 
 Lo que apliques en local queda en el mismo estado que luego usa GitHub Actions: el pipeline simplemente verá que no hay nada que cambiar.
 
@@ -139,7 +162,7 @@ Desde tu portátil, para cada entorno:
 ./scripts/tf.sh pre destroy
 ./scripts/tf.sh dev destroy
 ```
- Al final, vacía el bucket del estado y destruye `bootstrap/`.
+ Al final, vacía el bucket del estado de cada cuenta y destruye el bootstrap: `cd bootstrap && terraform workspace select <entorno>` y `terraform destroy -var=entorno=<entorno> -var=aws_account_id=<cuenta>` con el perfil de esa cuenta.
 
 ## Notas
 
