@@ -10,9 +10,10 @@ Matrícula online para el centro, desplegada en AWS **como en una empresa de ver
 ## Arquitectura
 
 ```
-Navegador ──HTTPS──► CloudFront ──► S3 privado (la web)
-Navegador ──HTTPS──► API Gateway ─┬─► Lambda "alta"     (escribe) ─┬─► DynamoDB
-                                  └─► Lambda "consulta" (lee)     ─┘
+                         ┌─ /      ──► S3 privado (la web)
+Navegador ──HTTPS──► CloudFront
+                         └─ /api/* ──► API Gateway ─┬─► Lambda "alta"     (escribe) ─┬─► DynamoDB
+                                                    └─► Lambda "consulta" (lee)     ─┘
 Secretaría ──► Cognito (usuario + contraseña) ──► token JWT ──► API Gateway lo comprueba
 CloudWatch (panel + una alarma por servicio) ──► SNS ──► correo de soporte
 ```
@@ -143,5 +144,5 @@ Desde tu portátil, para cada entorno:
 ## Notas
 
 - **Región:** `eu-west-1` (Irlanda), que está activa en todas las cuentas. `eu-south-2` (España) habría que activarla antes en la cuenta. Para cambiarla: `envs/*/terraform.tfvars`, `envs/*/backend.hcl`, el bootstrap y la variable `AWS_REGION` de GitHub.
-- **Web con HTTPS:** CloudFront delante de un bucket S3 privado (OAC). La API solo acepta llamadas del navegador desde ese dominio (CORS). Crear o borrar la distribución tarda unos minutos por entorno: no lo hagas en directo.
+- **Web con HTTPS:** CloudFront delante de un bucket S3 privado (OAC). La API va por el mismo dominio (`/api/*`), así que no hace falta CORS. La URL directa de API Gateway sigue existiendo: los datos los protege el token de Cognito y el límite de peticiones. Para cerrarla del todo haría falta un dominio propio. Crear o borrar la distribución tarda unos minutos por entorno: no lo hagas en directo.
 - **Permisos del pipeline:** el rol de GitHub solo puede tocar los servicios de la aplicación y los roles `matriculas-*`. En una empresa se afinaría todavía más.

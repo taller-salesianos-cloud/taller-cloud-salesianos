@@ -1,7 +1,10 @@
 # ------------------------------------------------------------------
-# La web: S3 PRIVADO + CloudFront delante.
+# Un solo punto de entrada: CloudFront.
 #
-#   Navegador --HTTPS--> CloudFront --(OAC, firmado)--> bucket S3 privado
+#   https://xxxx.cloudfront.net/        --> bucket S3 privado (la web, con OAC)
+#   https://xxxx.cloudfront.net/api/... --> API Gateway (sin caché)
+#
+# Web y API en el mismo dominio: el navegador no necesita CORS.
 #
 # - HTTPS: nadie en la WiFi puede leer ni cambiar la página por el camino
 #   (por ejemplo, meterle un script que robe el token de secretaría).
@@ -41,6 +44,54 @@ data "aws_cloudfront_response_headers_policy" "seguridad" {
   name = "Managed-SecurityHeadersPolicy" # HSTS, X-Frame-Options, nosniff...
 }
 
+data "aws_cloudfront_origin_request_policy" "todo_menos_host" {
+  name = "Managed-AllViewerExceptHostHeader" # API Gateway necesita SU Host, no el de CloudFront
+}
+
+# ---------- Ruta /api/* hacia API Gateway ----------
+
+# La API no se cachea nunca (TTL 0), pero la cabecera Authorization tiene que
+# ir en la "clave de caché": es la forma de que CloudFront se la pase a la API.
+resource "aws_cloudfront_cache_policy" "api" {
+  name        = "${local.name}-api-sin-cache"
+  comment     = "API: sin caché y con la cabecera Authorization (token de Cognito)"
+  min_ttl     = 0
+  default_ttl = 0
+  max_ttl     = 1
+
+  parameters_in_cache_key_and_forwarded_to_origin {
+    enable_accept_encoding_gzip   = false
+    enable_accept_encoding_brotli = false
+    headers_config {
+      header_behavior = "whitelist"
+      headers {
+        items = ["Authorization"]
+      }
+    }
+    query_strings_config {
+      query_string_behavior = "all"
+    }
+    cookies_config {
+      cookie_behavior = "none"
+    }
+  }
+}
+
+# API Gateway espera /ciclos, no /api/ciclos: esta función quita el prefijo
+resource "aws_cloudfront_function" "quitar_api" {
+  name    = "${local.name}-quitar-api"
+  runtime = "cloudfront-js-2.0"
+  comment = "Quita /api del principio de la ruta antes de llamar a API Gateway"
+  publish = true
+  code    = <<-JS
+    function handler(event) {
+      var request = event.request;
+      request.uri = request.uri.replace(/^\/api/, "") || "/";
+      return request;
+    }
+  JS
+}
+
 resource "aws_cloudfront_distribution" "web" {
   comment             = "Web de matrículas (${var.environment})"
   enabled             = true
@@ -55,6 +106,35 @@ resource "aws_cloudfront_distribution" "web" {
     origin_access_control_id = aws_cloudfront_origin_access_control.web.id
   }
 
+  origin {
+    origin_id   = "api"
+    domain_name = replace(aws_apigatewayv2_api.this.api_endpoint, "https://", "")
+
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+    }
+  }
+
+  # /api/* -> API Gateway. Va antes que el comportamiento por defecto (la web).
+  ordered_cache_behavior {
+    path_pattern             = "/api/*"
+    target_origin_id         = "api"
+    viewer_protocol_policy   = "https-only"
+    allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+    cached_methods           = ["GET", "HEAD"]
+    compress                 = true
+    cache_policy_id          = aws_cloudfront_cache_policy.api.id
+    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.todo_menos_host.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.quitar_api.arn
+    }
+  }
+
   default_cache_behavior {
     target_origin_id           = "s3-web"
     viewer_protocol_policy     = "redirect-to-https" # http:// se redirige a https://
@@ -63,6 +143,16 @@ resource "aws_cloudfront_distribution" "web" {
     compress                   = true
     cache_policy_id            = data.aws_cloudfront_cache_policy.optimizada.id
     response_headers_policy_id = data.aws_cloudfront_response_headers_policy.seguridad.id
+  }
+
+  # Por defecto CloudFront guarda 10 s las respuestas de error. Para la API no:
+  # un fallo arreglado tiene que verse al momento.
+  dynamic "custom_error_response" {
+    for_each = [400, 403, 404, 405, 500, 501, 502, 503, 504]
+    content {
+      error_code            = custom_error_response.value
+      error_caching_min_ttl = 0
+    }
   }
 
   restrictions {
@@ -122,7 +212,7 @@ resource "aws_s3_object" "config" {
   bucket = aws_s3_bucket.web.id
   key    = "config.js"
   content = "window.MATRICULAS = ${jsonencode({
-    apiUrl      = aws_apigatewayv2_api.this.api_endpoint
+    apiUrl      = "/api" # mismo dominio que la web: CloudFront la manda a API Gateway
     environment = var.environment
     cognito = {
       region   = var.aws_region
