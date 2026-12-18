@@ -38,7 +38,7 @@ Todo es serverless: si nadie usa la app, no se paga. Se crea tres veces, una por
 | `app/lambda/` | Los dos microservicios en Python: `alta.py` y `consulta.py`. |
 | `app/web/` | La web. El botón **Acceso secretaría** (o `?secretaria=1`) lleva al login y al listado con aceptar y rechazar. |
 | `.github/workflows/deploy.yml` | El pipeline: plan en cada Pull Request; dev, pre y pro al hacer merge. |
-| `scripts/` | Terraform en local (`tf.sh`), prueba tras el despliegue, simulador de matrículas y borrado de matrículas. |
+| `scripts/` | Terraform en local (`entorno.sh` y `tf.sh`), bootstrap por cuenta, configuración de GitHub, prueba tras el despliegue, simulador de matrículas y borrado de matrículas. |
 | `docs/guion.md` | El guion del taller, paso a paso. |
 
 ## Preparación (hazlo uno o dos días antes)
