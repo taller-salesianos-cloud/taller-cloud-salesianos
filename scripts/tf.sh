@@ -8,7 +8,7 @@
 #   ./scripts/tf.sh dev apply
 #   ./scripts/tf.sh dev output -raw api_url
 #
-# Correo de alarmas (opcional): export TF_VAR_alert_email=tu@correo
+# Correo de alarmas: se lee de la variable ALERT_EMAIL de GitHub (como el pipeline)
 set -euo pipefail
 
 ENTORNO="${1:?Uso: $0 <dev|pre|pro> <plan|apply|destroy|output> [opciones]}"
@@ -24,6 +24,8 @@ export AWS_PROFILE="$PERFIL"
 CUENTA=$(aws configure get sso_account_id --profile "$PERFIL")
 export TF_VAR_aws_account_id="$CUENTA"       # Terraform comprueba que las credenciales son de esta cuenta
 export TF_VAR_entorno_inicializado="$ENTORNO" # y que el tfvars es del entorno inicializado
+# Mismo correo de alarmas que el pipeline: si quedara vacío, un apply borraría la suscripción
+export TF_VAR_alert_email="${TF_VAR_alert_email:-$(gh variable get ALERT_EMAIL -R taller-salesianos-cloud/taller-cloud-salesianos 2>/dev/null)}"
 BUCKET="matriculas-tfstate-$CUENTA"
 
 cd "$(dirname "$0")/../infra"

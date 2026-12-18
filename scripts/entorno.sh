@@ -9,7 +9,8 @@
 #   1. Elige el perfil de AWS del entorno (jag-dev, jag-pre o jag-prod).
 #   2. Comprueba que tienes sesión (si no: aws sso login --sso-session jag).
 #   3. Hace "terraform init" con el MISMO estado que usa el pipeline.
-#   4. Deja puestas dos protecciones: Terraform se para si las credenciales son
+#   4. Pone el correo de las alarmas de GitHub (ALERT_EMAIL), igual que el pipeline.
+#   5. Deja puestas dos protecciones: Terraform se para si las credenciales son
 #      de otra cuenta o si usas el tfvars de otro entorno.
 # Funciona en zsh y en bash.
 
@@ -35,6 +36,15 @@ export AWS_PROFILE="$_perfil"
 export TF_VAR_aws_account_id="$_cuenta"
 export TF_VAR_entorno_inicializado="$_entorno"
 export TF_ENTORNO="$_entorno"
+
+# El correo de las alarmas, el MISMO que usa el pipeline (variable ALERT_EMAIL de
+# GitHub). Si aquí quedara vacío, un apply en local borraría la suscripción de SNS.
+if [ -z "${TF_VAR_alert_email:-}" ]; then
+  export TF_VAR_alert_email="$(gh variable get ALERT_EMAIL -R taller-salesianos-cloud/taller-cloud-salesianos 2>/dev/null)"
+fi
+if [ -z "$TF_VAR_alert_email" ]; then
+  echo "Aviso: sin correo de alarmas (gh no responde). Un apply quitaría la suscripción de SNS."
+fi
 
 cd "$_raiz/infra" || return 1
 echo ">> terraform init de $_entorno (perfil $_perfil, estado en s3://matriculas-tfstate-<cuenta>/$_entorno/...)"
