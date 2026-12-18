@@ -22,7 +22,8 @@ case "$ENTORNO" in dev|pre|pro) ;; *) echo "Entorno no válido: $ENTORNO"; exit 
 case "$ENTORNO" in dev) PERFIL=jag-dev ;; pre) PERFIL=jag-pre ;; pro) PERFIL=jag-prod ;; esac
 export AWS_PROFILE="$PERFIL"
 CUENTA=$(aws configure get sso_account_id --profile "$PERFIL")
-export TF_VAR_aws_account_id="$CUENTA" # Terraform comprueba que las credenciales son de esta cuenta
+export TF_VAR_aws_account_id="$CUENTA"       # Terraform comprueba que las credenciales son de esta cuenta
+export TF_VAR_entorno_inicializado="$ENTORNO" # y que el tfvars es del entorno inicializado
 BUCKET="matriculas-tfstate-$CUENTA"
 
 cd "$(dirname "$0")/../infra"

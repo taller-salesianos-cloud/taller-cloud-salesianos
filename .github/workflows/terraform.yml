@@ -40,6 +40,7 @@ env:
   # AWS_ACCOUNT_DEV/PRE/PRO de GitHub (no en el repo, y ocultos en los logs).
   # Terraform comprueba además que las credenciales son de esta cuenta.
   TF_VAR_aws_account_id: ${{ secrets[format('AWS_ACCOUNT_{0}', inputs.entorno)] }}
+  TF_VAR_entorno_inicializado: ${{ inputs.entorno }} # el tfvars tiene que ser de este entorno
   VAR_FILES: -var-file=envs/comun.tfvars -var-file=envs/${{ inputs.entorno }}/terraform.tfvars
 
 defaults:

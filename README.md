@@ -109,9 +109,9 @@ Ficheros: `.github/workflows/deploy.yml` y `destroy.yml` deciden qué se hace y 
 1. El correo **no se guarda en Git** (el repositorio es público): va en la variable `ALERT_EMAIL` de GitHub y, en local, en `export TF_VAR_alert_email=tu@correo`.
 2. Tras el primer despliegue, AWS manda un correo de confirmación por entorno: **hay que pulsar el enlace**, si no, no llegan las alarmas.
 
-### 5. Probar en local (antes de tocar GitHub)
+### 5. Terraform en local (mismo estado que el pipeline)
 
-Cada cuenta tiene su bucket de estado, y dentro el entorno va en su prefijo:
+Cada cuenta tiene su bucket de estado y el entorno va en su prefijo. El pipeline y tu portátil usan **exactamente el mismo estado**:
 
 ```
 jag-dev  → s3://matriculas-tfstate-<cuenta dev>/dev/matriculas/terraform.tfstate
@@ -119,29 +119,27 @@ jag-pre  → s3://matriculas-tfstate-<cuenta pre>/pre/matriculas/terraform.tfsta
 jag-prod → s3://matriculas-tfstate-<cuenta pro>/pro/matriculas/terraform.tfstate
 ```
 
-Lo más cómodo es el atajo, que elige el perfil y la cuenta del entorno:
+Para trabajar a mano, con los comandos de Terraform de siempre:
 
 ```bash
-./scripts/tf.sh dev plan
-./scripts/tf.sh dev apply
-./scripts/tf.sh dev output
-```
-
-A mano, igual que lo hace el pipeline (ejemplo con pre):
-
-```bash
-cd infra
-export AWS_PROFILE=jag-pre
-export TF_VAR_aws_account_id=$(aws configure get sso_account_id --profile jag-pre)   # Terraform comprueba la cuenta
-export TF_VAR_alert_email=tu@correo   # opcional
-terraform init -reconfigure \
-  -backend-config=envs/pre/backend.hcl \
-  -backend-config="bucket=matriculas-tfstate-$TF_VAR_aws_account_id"
+aws sso login --sso-session jag          # una vez al día
+source scripts/entorno.sh pre            # elige perfil, cuenta y hace el init de pre
 terraform plan  -var-file=envs/comun.tfvars -var-file=envs/pre/terraform.tfvars
 terraform apply -var-file=envs/comun.tfvars -var-file=envs/pre/terraform.tfvars
+terraform output
 ```
 
-Lo que apliques en local queda en el mismo estado que luego usa GitHub Actions: el pipeline simplemente verá que no hay nada que cambiar.
+Para cambiar de entorno: `source scripts/entorno.sh dev` (o `pro`).
+
+Protecciones:
+- **Perfil**: se usa el del entorno aunque tengas otro `AWS_PROFILE` exportado.
+- **Cuenta**: si las credenciales son de otra cuenta, Terraform se para (`allowed_account_ids`).
+- **Entorno**: si has hecho el init de pre y usas el tfvars de dev, Terraform se para con "Invalid value for variable". Sin esto, intentaría convertir pre en dev.
+- **Bloqueo**: si el pipeline está aplicando a la vez, Terraform espera o falla por el bloqueo del estado (`use_lockfile`). Nunca escriben los dos a la vez.
+
+Atajo sin `source`, en una línea: `./scripts/tf.sh pre plan` (también `apply`, `destroy` y `output`).
+
+> En una empresa, en local solo tendrías permisos de lectura en pro: los cambios en pro van **siempre** por el pipeline con aprobación. Aquí tu usuario es administrador de las tres cuentas, así que `entorno.sh pro` te lo recuerda.
 
 ### 6. Primer despliegue con el pipeline
 
