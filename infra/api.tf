@@ -3,14 +3,9 @@ resource "aws_apigatewayv2_api" "this" {
   name          = local.name
   protocol_type = "HTTP"
 
-  # La web está en otro dominio (CloudFront), así que hay que permitir CORS.
-  # Solo desde NUESTRA web: el navegador no deja que otra página llame a la API.
-  # (CORS lo aplica el navegador; un curl se lo salta. Por eso el listado lleva token.)
-  cors_configuration {
-    allow_origins = ["https://${aws_cloudfront_distribution.web.domain_name}"]
-    allow_methods = ["GET", "POST", "PATCH", "OPTIONS"]
-    allow_headers = ["content-type", "authorization"]
-  }
+  # Sin CORS: la web llama a la API por el mismo dominio (CloudFront, ruta /api).
+  # La URL directa de API Gateway sigue existiendo: lo que protege los datos es el
+  # token de Cognito y el límite de peticiones, no esconder la URL.
 }
 
 resource "aws_apigatewayv2_integration" "service" {

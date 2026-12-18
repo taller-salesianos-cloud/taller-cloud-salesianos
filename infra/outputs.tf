@@ -9,7 +9,12 @@ output "secretaria_url" {
 }
 
 output "api_url" {
-  description = "URL de la API de matrículas."
+  description = "URL de la API de matrículas, a través de CloudFront (la que usa la web)."
+  value       = "https://${aws_cloudfront_distribution.web.domain_name}/api"
+}
+
+output "api_gateway_url" {
+  description = "URL directa de API Gateway (sin pasar por CloudFront)."
   value       = aws_apigatewayv2_api.this.api_endpoint
 }
 
