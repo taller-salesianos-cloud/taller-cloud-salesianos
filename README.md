@@ -77,10 +77,15 @@ Apunta las tres salidas: `aws_role_arn`, `tf_state_bucket` y `aws_region`.
 | Cuándo | Qué hace |
 |---|---|
 | Pull Request a `main` | `plan` de dev, pre y pro. No cambia nada. El plan sale en el resumen de cada job. |
-| Merge a `main` | dev (plan → apply → prueba) → pre (igual) → pro: plan y **espera aprobación** antes del apply. |
-| A mano (Actions → deploy → Run workflow) | Un solo entorno. Si es pro, también espera aprobación. |
+| Merge a `main` | Despliega **solo dev** (plan → apply → prueba). |
+| Merge con `[deploy pre]` en el título de la PR | dev → pre. Si dev falla, pre no se toca. |
+| Merge con `[deploy pro]` en el título de la PR | dev → pre → pro. **Pro espera aprobación** antes del apply. |
+| A mano: Actions → **deploy** → Run workflow | Un solo entorno, elegido en el desplegable. Pro, con aprobación. |
+| A mano: Actions → **destroy** → Run workflow | Borra un entorno. Hay que escribir su nombre para confirmar; pro, además, con aprobación. |
 
-Está en dos ficheros: `.github/workflows/deploy.yml` decide qué entornos tocan y `.github/workflows/terraform.yml` hace el plan y el apply de un entorno.
+El destroy es solo manual a propósito: un `[destroy]` colado en un mensaje de commit borraría un entorno entero con sus datos. Un deploy se puede repetir; un destroy no se deshace.
+
+Ficheros: `.github/workflows/deploy.yml` y `destroy.yml` deciden qué se hace y dónde; `terraform.yml` hace el plan y el apply (o destroy) de un entorno.
 
 ### 4. Correos de alarma
 
@@ -117,7 +122,7 @@ Lo que apliques en local queda en el mismo estado que luego usa GitHub Actions: 
 
 ### 6. Primer despliegue con el pipeline
 
-1. Haz push a `main`. El pipeline crea dev y pre; en pro, aprueba el despliegue.
+1. Mergea una Pull Request con `[deploy pro]` en el título (o lanza **deploy** a mano entorno por entorno). En pro, aprueba el despliegue.
 2. En el log de cada job tienes las salidas: `web_url`, `secretaria_url`, `api_url`, `dashboard_url` y `usuarios_secretaria`.
    - Los usuarios de secretaría (`secretaria` y `direccion`, en `envs/comun.tfvars`) los crea Terraform en Cognito. Su contraseña la genera Terraform y está cifrada en SSM, nunca en Git. Para verla:
      `aws ssm get-parameter --with-decryption --name /matriculas-pro/secretaria/secretaria --query Parameter.Value --output text`

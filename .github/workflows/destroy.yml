@@ -1,0 +1,46 @@
+name: destroy
+
+# Borra TODA la infraestructura de un entorno. Solo a mano, nunca por commit:
+# un "[destroy]" colado en un mensaje (un revert, un squash, un copia y pega)
+# borraría un entorno entero, con sus datos. Un deploy se puede repetir; un
+# destroy no se deshace.
+#
+#   Actions > destroy > Run workflow > entorno + escribir su nombre para confirmar.
+#   En pro, además, hace falta la aprobación del entorno.
+on:
+  workflow_dispatch:
+    inputs:
+      entorno:
+        description: Entorno que se BORRA
+        type: choice
+        options: [dev, pre, pro]
+      confirmar:
+        description: Escribe otra vez el nombre del entorno para confirmar
+        type: string
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  confirmar:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          ENTORNO: ${{ inputs.entorno }}
+          CONFIRMAR: ${{ inputs.confirmar }}
+        run: |
+          if [ "$CONFIRMAR" != "$ENTORNO" ]; then
+            echo "::error::No coincide: has elegido '$ENTORNO' y has escrito '$CONFIRMAR'. No se borra nada."
+            exit 1
+          fi
+          echo "Confirmado: se va a borrar **$ENTORNO**" >> "$GITHUB_STEP_SUMMARY"
+
+  destroy:
+    needs: confirmar
+    name: destroy ${{ inputs.entorno }}
+    uses: ./.github/workflows/terraform.yml
+    with:
+      entorno: ${{ inputs.entorno }}
+      accion: destroy

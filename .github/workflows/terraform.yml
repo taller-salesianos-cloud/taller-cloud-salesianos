@@ -1,11 +1,14 @@
 name: terraform (un entorno)
 
-# Workflow reutilizable: hace plan y, si se pide, apply de UN entorno.
-# Lo llama deploy.yml una vez por entorno (dev, pre, pro).
+# Workflow reutilizable: trabaja con UN entorno. Lo llaman deploy.yml y destroy.yml.
 #
-#   plan  -> sin aprobación. El plan sale en el resumen del job para revisarlo.
-#   apply -> corre en el "environment" de GitHub del entorno. En pro, GitHub
-#            lo para hasta que alguien de los "Required reviewers" lo aprueba.
+#   accion = plan     -> solo plan (Pull Requests).
+#   accion = apply    -> plan y luego apply + prueba.
+#   accion = destroy  -> plan de borrado y luego destroy.
+#
+# El plan nunca pide aprobación: sale en el resumen del job para revisarlo.
+# El apply/destroy corre en el "environment" de GitHub del entorno: en pro,
+# GitHub lo para hasta que alguien de los "Required reviewers" lo aprueba.
 on:
   workflow_call:
     inputs:
@@ -13,10 +16,10 @@ on:
         description: dev, pre o pro
         type: string
         required: true
-      aplicar:
-        description: Si es false, solo hace plan (Pull Requests)
-        type: boolean
-        default: false
+      accion:
+        description: plan, apply o destroy
+        type: string
+        default: plan
 
 permissions:
   id-token: write # para entrar en AWS con OIDC, sin claves
@@ -38,6 +41,13 @@ jobs:
     name: plan
     runs-on: ubuntu-latest
     steps:
+      - name: Comprobar parámetros
+        working-directory: .
+        run: |
+          case "${{ inputs.entorno }}/${{ inputs.accion }}" in
+            dev/plan|dev/apply|dev/destroy|pre/plan|pre/apply|pre/destroy|pro/plan|pro/apply|pro/destroy) ;;
+            *) echo "::error::Entorno o acción no válidos: ${{ inputs.entorno }}/${{ inputs.accion }}"; exit 1 ;;
+          esac
       - uses: actions/checkout@v4
       - uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -55,12 +65,16 @@ jobs:
         run: terraform validate
       - name: Plan
         # En las Pull Requests no se bloquea el estado: solo se mira
-        run: terraform plan -input=false -no-color ${{ !inputs.aplicar && '-lock=false' || '' }} $VAR_FILES | tee plan.txt
+        run: >-
+          terraform plan -input=false -no-color
+          ${{ inputs.accion == 'plan' && '-lock=false' || '' }}
+          ${{ inputs.accion == 'destroy' && '-destroy' || '' }}
+          $VAR_FILES | tee plan.txt
       - name: Plan en el resumen del job
         if: always()
         run: |
           {
-            echo "## Plan de ${{ inputs.entorno }}"
+            echo "## ${{ inputs.accion == 'destroy' && '⚠️ Plan de BORRADO' || 'Plan' }} de ${{ inputs.entorno }}"
             echo '```'
             grep -E '^\s+# |^Plan:|^No changes' plan.txt || echo "(sin plan)"
             echo '```'
@@ -69,13 +83,13 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   apply:
-    name: apply
-    if: inputs.aplicar
+    name: ${{ inputs.accion }}
+    if: inputs.accion == 'apply' || inputs.accion == 'destroy'
     needs: plan
     runs-on: ubuntu-latest
     # Aquí es donde GitHub pide aprobación (Settings > Environments > pro)
     environment: ${{ inputs.entorno }}
-    # Nunca dos apply a la vez en el mismo entorno
+    # Nunca dos apply/destroy a la vez en el mismo entorno
     concurrency:
       group: apply-${{ inputs.entorno }}
       cancel-in-progress: false
@@ -91,17 +105,22 @@ jobs:
           terraform_wrapper: false
       - name: Init
         run: terraform init -input=false -backend-config=envs/${{ inputs.entorno }}/backend.hcl -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
-      - name: Apply
+      - name: ${{ inputs.accion == 'destroy' && 'Destroy' || 'Apply' }}
         # No se reutiliza el fichero del plan a propósito: lleva las contraseñas
         # de Cognito en claro y en un repo público los artefactos los ve cualquiera.
-        run: terraform apply -input=false -auto-approve $VAR_FILES
+        run: terraform ${{ inputs.accion }} -input=false -auto-approve $VAR_FILES
       - name: Prueba tras el despliegue
+        if: inputs.accion == 'apply'
         run: ../scripts/prueba-despliegue.sh "$(terraform output -raw api_url)" "$(terraform output -raw cognito_client_id)" ${{ inputs.entorno }}
-      - name: Enlaces en el resumen
+      - name: Resumen
         run: |
-          {
-            echo "## ${{ inputs.entorno }} desplegado"
-            echo "- Web: $(terraform output -raw web_url)"
-            echo "- Secretaría: $(terraform output -raw secretaria_url)"
-            echo "- Panel: $(terraform output -raw dashboard_url)"
-          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ inputs.accion }}" = "destroy" ]; then
+            echo "## ${{ inputs.entorno }} borrado" >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "## ${{ inputs.entorno }} desplegado"
+              echo "- Web: $(terraform output -raw web_url)"
+              echo "- Secretaría: $(terraform output -raw secretaria_url)"
+              echo "- Panel: $(terraform output -raw dashboard_url)"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
