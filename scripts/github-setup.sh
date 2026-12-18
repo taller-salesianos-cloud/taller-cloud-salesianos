@@ -35,7 +35,12 @@ cuenta jag-dev  | gh secret set AWS_ACCOUNT_DEV -R "$R"
 cuenta jag-pre  | gh secret set AWS_ACCOUNT_PRE -R "$R"
 cuenta jag-prod | gh secret set AWS_ACCOUNT_PRO -R "$R"
 gh variable set AWS_REGION -R "$R" -b "eu-west-1"
-if [ -n "${ALERT_EMAIL:-}" ]; then gh variable set ALERT_EMAIL -R "$R" -b "$ALERT_EMAIL"; fi
+# El correo: como secret para el pipeline (oculto en los logs públicos) y como
+# variable para que entorno.sh y tf.sh lo lean en local (un secret no se puede leer)
+if [ -n "${ALERT_EMAIL:-}" ]; then
+  printf '%s' "$ALERT_EMAIL" | gh secret set ALERT_EMAIL -R "$R"
+  gh variable set ALERT_EMAIL -R "$R" -b "$ALERT_EMAIL"
+fi
 
 echo ">> 3. Entornos (pro con aprobación de $APROBADOR)"
 ID_APROBADOR=$(gh api "users/$APROBADOR" --jq .id)

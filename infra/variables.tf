@@ -6,6 +6,19 @@ variable "environment" {
     condition     = contains(["dev", "pre", "pro"], var.environment)
     error_message = "El entorno tiene que ser dev, pre o pro."
   }
+
+  # Evita mezclar entornos: "terraform init" de dev y luego un plan con el
+  # tfvars de pre intentaría convertir dev en pre.
+  validation {
+    condition     = var.entorno_inicializado == "" || var.environment == var.entorno_inicializado
+    error_message = "Terraform está inicializado para \"${var.entorno_inicializado}\" pero estás usando el tfvars de \"${var.environment}\". Usa el -var-file del mismo entorno o cambia con: source scripts/entorno.sh ${var.environment}"
+  }
+}
+
+variable "entorno_inicializado" {
+  description = "Entorno con el que se hizo terraform init (lo ponen scripts/entorno.sh, tf.sh y el pipeline). Vacío = sin comprobar."
+  type        = string
+  default     = ""
 }
 
 variable "aws_account_id" {
@@ -46,6 +59,7 @@ variable "alert_email" {
   description = "Correo que recibe las alarmas de este entorno. Vacío = sin correo."
   type        = string
   default     = ""
+  sensitive   = true # dato personal: no sale en los planes ni en los logs
 }
 
 variable "api_rate_limit" {

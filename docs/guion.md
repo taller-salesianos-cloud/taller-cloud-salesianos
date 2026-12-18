@@ -37,6 +37,20 @@ Juan hace de **Cloud & DevOps**. Si está Raúl, hace de **soporte**; si no, Jua
    > "La etiqueta `[deploy pro]` le dice al pipeline hasta dónde llegar. Sin ella, el merge solo despliega dev."
 4. En **Actions** se ejecuta el **plan** de los tres entornos: "Terraform nos dice exactamente qué va a cambiar: solo la configuración de las dos Lambdas".
 
+### Opcional: probarlo antes en local (2 min)
+
+Antes de la Pull Request, enseña que se puede probar desde el portátil contra el mismo estado que usa el pipeline:
+
+```bash
+source scripts/entorno.sh dev
+terraform plan -var-file=envs/comun.tfvars -var-file=envs/dev/terraform.tfvars
+```
+
+> "El mismo plan que va a salir en la Pull Request, pero en 20 segundos y sin hacer commit."
+
+Si quieres, enseña también la protección: `terraform plan -var-file=envs/comun.tfvars -var-file=envs/pre/terraform.tfvars` estando en dev falla con "Invalid value for variable".
+> "Si me equivoco de entorno, Terraform se para antes de tocar nada."
+
 ## 3. Merge: dev y pre, solos (5 min)
 
 1. Haz el merge de la Pull Request.

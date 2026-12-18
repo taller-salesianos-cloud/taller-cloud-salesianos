@@ -9,6 +9,8 @@ usuarios_secretaria = ["secretaria", "direccion"]
 ciclos = [
   "ASIR",
   "DAM",
-  "DAW",
-  "SMR",
+  "Marketing y Publicidad",
+  "Electricidad y Electrónica",
+  "Administración y Finanzas",
+  "Mecatrónica Industrial",
 ]
