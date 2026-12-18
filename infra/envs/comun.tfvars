@@ -13,5 +13,4 @@ ciclos = [
   "Electricidad y Electrónica",
   "Administración y Finanzas",
   "Mecatrónica Industrial",
-  "Prueba"
 ]
