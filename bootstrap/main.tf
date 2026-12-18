@@ -34,6 +34,16 @@ variable "aws_region" {
   default     = "eu-west-1"
 }
 
+variable "github_sub_inmutable" {
+  description = <<-EOT
+    Prefijo del "sub" del token de GitHub con IDs inmutables (organización@id/repo@id).
+    Los repos nuevos de GitHub lo mandan así. Se ve con:
+      gh api repos/<org>/<repo>/actions/oidc/customization/sub --jq .sub_claim_prefix
+  EOT
+  type        = string
+  default     = "repo:taller-salesianos-cloud@370685556/taller-cloud-salesianos@1501937264"
+}
+
 variable "github_repo" {
   description = "Repositorio de GitHub con formato usuario/repo."
   type        = string
@@ -95,7 +105,12 @@ resource "aws_iam_role" "github" {
       Action    = "sts:AssumeRoleWithWebIdentity"
       Condition = {
         StringEquals = { "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com" }
-        StringLike   = { "token.actions.githubusercontent.com:sub" = "repo:${var.github_repo}:*" }
+        # Formato clásico (org/repo) y formato con IDs inmutables (org@id/repo@id).
+        # Con los IDs, si alguien borra el repo y crea otro con el mismo nombre, no hereda el acceso.
+        StringLike = { "token.actions.githubusercontent.com:sub" = [
+          "repo:${var.github_repo}:*",
+          "${var.github_sub_inmutable}:*",
+        ] }
       }
     }]
   })

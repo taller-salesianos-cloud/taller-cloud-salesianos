@@ -31,9 +31,10 @@ Juan hace de **Cloud & DevOps**. Si está Raúl, hace de **soporte**; si no, Jua
 
 ## 2. Pedimos un cambio (5 min) · TALLER-9
 
-1. Nueva rama: `git switch -c cambio/nuevo-ciclo`.
+1. Nueva rama: `git switch -c feat/TALLER-9-nuevo-ciclo`.
 2. En `infra/envs/comun.tfvars`, añade un ciclo a la lista (por ejemplo `"Ciberseguridad"`).
-3. `git commit` y `git push`, y abre la Pull Request.
+3. `git commit` y `git push`, y abre la Pull Request con el título **`TALLER-9: nuevo ciclo [deploy pro]`**.
+   > "La etiqueta `[deploy pro]` le dice al pipeline hasta dónde llegar. Sin ella, el merge solo despliega dev."
 4. En **Actions** se ejecuta el **plan** de los tres entornos: "Terraform nos dice exactamente qué va a cambiar: solo la configuración de las dos Lambdas".
 
 ## 3. Merge: dev y pre, solos (5 min)
@@ -52,11 +53,11 @@ Juan hace de **Cloud & DevOps**. Si está Raúl, hace de **soporte**; si no, Jua
 
 ## 5. El incidente (8 min) · TALLER-10
 
-1. Nueva rama: `git switch -c limpieza/permisos-alta`.
+1. Nueva rama: `git switch -c fix/TALLER-10-permisos-alta`.
 2. En `infra/lambda.tf`, en el servicio `alta`, quita `"dynamodb:PutItem",`.
    > "Estamos limpiando permisos que parecen de sobra. Seguridad nos lo pide."
 3. Pull Request: el plan sale limpio. "El plan dice qué cambia, no si la app va a funcionar."
-4. Merge. El pipeline aplica en **dev**: la prueba de **consulta pasa**, la de **alta falla**. El job se pone en rojo y **pre y pro ni se tocan**.
+4. Merge (la Pull Request también lleva `[deploy pro]` en el título). El pipeline aplica en **dev**: la prueba de **consulta pasa**, la de **alta falla**. El job se pone en rojo y **pre y pro ni se tocan**.
 5. Abre la web de dev: el indicador de **consulta en verde** y el de **alta en rojo**. Se pueden ver las matrículas, pero no crear nuevas.
    > "Por esto son microservicios: se ha roto uno y el otro sigue dando servicio."
 6. En 1 o 2 minutos **salta la alarma** `matriculas-dev-alta-errores` y llega el correo.

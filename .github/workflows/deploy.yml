@@ -1,9 +1,12 @@
 name: deploy
 
 # Cuándo se ejecuta:
-#   - Pull Request a main: plan de dev, pre y pro (no cambia nada).
-#   - Merge a main:        dev -> pre -> pro. Pro SIEMPRE pide aprobación.
-#   - A mano (Actions > deploy > Run workflow): un solo entorno.
+#   - Pull Request a main: plan de dev, pre y pro. No cambia nada.
+#   - Merge a main: despliega SOLO dev. Para llegar más lejos, en el título
+#     de la Pull Request (o en el mensaje del commit):
+#         [deploy pre]  -> dev -> pre
+#         [deploy pro]  -> dev -> pre -> pro (pro pide aprobación)
+#   - A mano (Actions > deploy > Run workflow): un solo entorno a elegir.
 #     Si es pro, también pide aprobación.
 on:
   # Sin filtro de rutas: los planes son obligatorios para hacer merge (ver
@@ -38,37 +41,58 @@ jobs:
     with:
       entorno: ${{ matrix.entorno }}
 
+  # ---------------- ¿Hasta qué entorno se despliega? ----------------
+  destino:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      dev: ${{ steps.d.outputs.dev }}
+      pre: ${{ steps.d.outputs.pre }}
+      pro: ${{ steps.d.outputs.pro }}
+    steps:
+      - id: d
+        env:
+          # Por variable de entorno, nunca pegado en el script: el mensaje lo escribe cualquiera
+          MENSAJE: ${{ github.event.head_commit.message }}
+          ELEGIDO: ${{ inputs.entorno }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            for e in dev pre pro; do echo "$e=$([ "$e" = "$ELEGIDO" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"; done
+            echo "A mano: solo $ELEGIDO" >> "$GITHUB_STEP_SUMMARY"
+          else
+            HASTA=dev
+            if grep -qi '\[deploy pro\]' <<<"$MENSAJE"; then HASTA=pro
+            elif grep -qi '\[deploy pre\]' <<<"$MENSAJE"; then HASTA=pre; fi
+            echo "dev=true" >> "$GITHUB_OUTPUT"
+            echo "pre=$([ "$HASTA" != dev ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+            echo "pro=$([ "$HASTA" = pro ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+            echo "Merge a main: se despliega hasta **$HASTA**" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   # ---------------- dev ----------------
   dev:
-    if: github.event_name == 'push' || inputs.entorno == 'dev'
+    needs: destino
+    if: needs.destino.outputs.dev == 'true'
     uses: ./.github/workflows/terraform.yml
     with:
       entorno: dev
-      aplicar: true
+      accion: apply
 
-  # ---------------- pre: solo si dev ha ido bien ----------------
+  # ---------------- pre: solo si dev no ha fallado ----------------
   pre:
-    needs: dev
-    if: |
-      !cancelled() && (
-        (github.event_name == 'push' && needs.dev.result == 'success') ||
-        inputs.entorno == 'pre'
-      )
+    needs: [destino, dev]
+    if: ${{ !cancelled() && !failure() && needs.destino.outputs.pre == 'true' }}
     uses: ./.github/workflows/terraform.yml
     with:
       entorno: pre
-      aplicar: true
+      accion: apply
 
-  # ---------------- pro: solo si pre ha ido bien Y alguien lo aprueba ----------------
+  # ---------------- pro: solo si pre no ha fallado Y alguien lo aprueba ----------------
   # La aprobación está en GitHub: Settings > Environments > pro > Required reviewers
   pro:
-    needs: pre
-    if: |
-      !cancelled() && (
-        (github.event_name == 'push' && needs.pre.result == 'success') ||
-        inputs.entorno == 'pro'
-      )
+    needs: [destino, pre]
+    if: ${{ !cancelled() && !failure() && needs.destino.outputs.pro == 'true' }}
     uses: ./.github/workflows/terraform.yml
     with:
       entorno: pro
-      aplicar: true
+      accion: apply
