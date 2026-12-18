@@ -1,11 +1,11 @@
 output "web_url" {
   description = "Web de matrículas para alumnos."
-  value       = "http://${aws_s3_bucket_website_configuration.web.website_endpoint}"
+  value       = "https://${aws_cloudfront_distribution.web.domain_name}"
 }
 
 output "secretaria_url" {
   description = "La misma web en modo secretaría: aceptar o rechazar matrículas."
-  value       = "http://${aws_s3_bucket_website_configuration.web.website_endpoint}/?secretaria=1"
+  value       = "https://${aws_cloudfront_distribution.web.domain_name}/?secretaria=1"
 }
 
 output "api_url" {
