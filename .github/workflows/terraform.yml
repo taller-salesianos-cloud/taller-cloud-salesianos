@@ -83,7 +83,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   apply:
-    name: ${{ inputs.accion }}
+    name: aplicar # apply o destroy
     if: inputs.accion == 'apply' || inputs.accion == 'destroy'
     needs: plan
     runs-on: ubuntu-latest
