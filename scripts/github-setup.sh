@@ -6,8 +6,8 @@
 #
 # Qué hace:
 #   - Crea el repositorio público en la organización y sube main.
-#   - Variables de Actions: AWS_ACCOUNTS (cuenta de cada entorno, sacada de los
-#     perfiles jag-dev/jag-pre/jag-prod), AWS_REGION y ALERT_EMAIL si se pasa.
+#   - Secrets AWS_ACCOUNT_DEV/PRE/PRO (cuenta de cada entorno, sacada de los perfiles
+#     jag-dev/jag-pre/jag-prod) y variables AWS_REGION y ALERT_EMAIL (si se pasa).
 #   - Entornos dev, pre y pro: solo se despliegan desde main; pro con aprobación obligatoria.
 #   - Protege main: solo con Pull Request y con los tres planes en verde.
 #
@@ -29,8 +29,11 @@ git remote get-url origin >/dev/null 2>&1 || git remote add origin "https://gith
 git push -u origin main
 
 echo ">> 2. Variables de Actions (una cuenta de AWS por entorno)"
-cuenta() { aws configure get sso_account_id --profile "$1"; }
-gh variable set AWS_ACCOUNTS -R "$R" -b "{\"dev\":\"$(cuenta jag-dev)\",\"pre\":\"$(cuenta jag-pre)\",\"pro\":\"$(cuenta jag-prod)\"}"
+# Como secrets: GitHub los oculta en todos los logs (el repo es público)
+cuenta() { aws configure get sso_account_id --profile "$1" | tr -d '\n'; }
+cuenta jag-dev  | gh secret set AWS_ACCOUNT_DEV -R "$R"
+cuenta jag-pre  | gh secret set AWS_ACCOUNT_PRE -R "$R"
+cuenta jag-prod | gh secret set AWS_ACCOUNT_PRO -R "$R"
 gh variable set AWS_REGION -R "$R" -b "eu-west-1"
 if [ -n "${ALERT_EMAIL:-}" ]; then gh variable set ALERT_EMAIL -R "$R" -b "$ALERT_EMAIL"; fi
 

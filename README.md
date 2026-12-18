@@ -85,7 +85,7 @@ El estado del bootstrap es local, un workspace por cuenta (`bootstrap/terraform.
    ```
    El script:
    - Crea el repositorio **público** en la organización y sube `main`. Las aprobaciones de entorno son gratis en repositorios públicos.
-   - Crea las variables `AWS_ACCOUNTS` (la cuenta de cada entorno, sacada de tus perfiles; no está en el repo), `AWS_REGION` y `ALERT_EMAIL`.
+   - Crea los secrets `AWS_ACCOUNT_DEV`, `AWS_ACCOUNT_PRE` y `AWS_ACCOUNT_PRO` (la cuenta de cada entorno, sacada de tus perfiles: no está en el repo y GitHub la oculta en los logs) y las variables `AWS_REGION` y `ALERT_EMAIL`.
    - Crea los entornos `dev`, `pre` y `pro`, que solo se despliegan desde `main`. **`pro` pide aprobación obligatoria** (por defecto la tuya; para otra persona: `APROBADOR=usuario`).
    - Protege `main`: solo se cambia con Pull Request y con los planes de los tres entornos en verde.
 
