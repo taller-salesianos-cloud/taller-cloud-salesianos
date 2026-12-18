@@ -16,7 +16,7 @@ variable "environment" {
 }
 
 variable "entorno_inicializado" {
-  description = "Entorno con el que se hizo terraform init (lo ponen scripts/entorno.sh, tf.sh y el pipeline). Vacío = sin comprobar."
+  description = "Entorno con el que se hizo terraform init (lo ponen el Makefile, scripts/entorno.sh y el pipeline). Vacío = sin comprobar."
   type        = string
   default     = ""
 }

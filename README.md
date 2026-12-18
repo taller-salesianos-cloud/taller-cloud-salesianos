@@ -38,7 +38,8 @@ Todo es serverless: si nadie usa la app, no se paga. Se crea tres veces, una por
 | `app/lambda/` | Los dos microservicios en Python: `alta.py` y `consulta.py`. |
 | `app/web/` | La web. El botón **Acceso secretaría** (o `?secretaria=1`) lleva al login y al listado con aceptar y rechazar. |
 | `.github/workflows/deploy.yml` | El pipeline: plan en cada Pull Request; dev, pre y pro al hacer merge. |
-| `scripts/` | Terraform en local (`entorno.sh` y `tf.sh`), bootstrap por cuenta, configuración de GitHub, prueba tras el despliegue, simulador de matrículas y borrado de matrículas. |
+| `Makefile` | Terraform en local: `make dev`, `make apply-pre`, `make output-pro`... (`make` a secas, para la ayuda). |
+| `scripts/` | Terraform a mano (`entorno.sh`), bootstrap por cuenta, configuración de GitHub, prueba tras el despliegue, simulador de matrículas y borrado de matrículas. |
 | `docs/guion.md` | El guion del taller, paso a paso. |
 
 ## Preparación (hazlo uno o dos días antes)
@@ -57,7 +58,7 @@ Todo es serverless: si nadie usa la app, no se paga. Se crea tres veces, una por
 2. Crea una **alerta de presupuesto** (por ejemplo, 5 $) en Billing → Budgets.
 3. Inicia sesión en la AWS CLI: `aws sso login --sso-session jag`.
 
-Los scripts (`tf.sh`, `bootstrap.sh`, `reset-matriculas.sh`) eligen el perfil según el entorno e **ignoran el `AWS_PROFILE` que tengas exportado**. Además, Terraform comprueba la cuenta (`allowed_account_ids`): si las credenciales son de otra cuenta, se para antes de tocar nada.
+El `Makefile` y los scripts (`entorno.sh`, `bootstrap.sh`, `reset-matriculas.sh`) eligen el perfil según el entorno e **ignoran el `AWS_PROFILE` que tengas exportado**. Además, Terraform comprueba la cuenta (`allowed_account_ids`): si las credenciales son de otra cuenta, se para antes de tocar nada.
 
 ### 2. Bootstrap (una vez en cada cuenta)
 
@@ -106,7 +107,7 @@ Ficheros: `.github/workflows/deploy.yml` y `destroy.yml` deciden qué se hace y 
 
 ### 4. Correos de alarma
 
-1. El correo **no se guarda en Git** (el repositorio es público): va en GitHub como **secret** `ALERT_EMAIL` (el pipeline lo usa y GitHub lo oculta en los logs públicos) y como **variable** `ALERT_EMAIL` (los secrets no se pueden leer desde fuera). `entorno.sh` y `tf.sh` leen la variable, así que local y pipeline usan siempre el mismo correo. Si a mano no lo pones (`TF_VAR_alert_email`), un `apply` en local **borra la suscripción**.
+1. El correo **no se guarda en Git** (el repositorio es público): va en GitHub como **secret** `ALERT_EMAIL` (el pipeline lo usa y GitHub lo oculta en los logs públicos) y como **variable** `ALERT_EMAIL` (los secrets no se pueden leer desde fuera). El `Makefile` y `entorno.sh` leen la variable, así que local y pipeline usan siempre el mismo correo. Si a mano no lo pones (`TF_VAR_alert_email`), un `apply` en local **borra la suscripción**.
 2. Tras el primer despliegue, AWS manda un correo de confirmación por entorno: **hay que pulsar el enlace**, si no, no llegan las alarmas.
 
 ### 5. Terraform en local (mismo estado que el pipeline)
@@ -137,7 +138,19 @@ Protecciones:
 - **Entorno**: si has hecho el init de pre y usas el tfvars de dev, Terraform se para con "Invalid value for variable". Sin esto, intentaría convertir pre en dev.
 - **Bloqueo**: si el pipeline está aplicando a la vez, Terraform espera o falla por el bloqueo del estado (`use_lockfile`). Nunca escriben los dos a la vez.
 
-Atajo sin `source`, en una línea: `./scripts/tf.sh pre plan` (también `apply`, `destroy` y `output`).
+**Con el Makefile**, más cómodo, desde la raíz del repo:
+
+| Comando | Qué hace |
+|---|---|
+| `make login` | `aws sso login` (una vez al día) |
+| `make dev` / `make pre` / `make pro` | Plan del entorno |
+| `make apply-dev` | Apply (en pro hay que añadir `CONFIRMAR=pro`) |
+| `make output-dev` | Salidas: `web_url`, `secretaria_url`... |
+| `make prueba-dev` | La misma prueba que hace el pipeline tras desplegar |
+| `make clave-dev` | Contraseña del usuario `secretaria` |
+| `make destroy-dev CONFIRMAR=dev` | Borra el entorno |
+
+Cada entorno tiene su propia carpeta de Terraform (`infra/.terraform-<entorno>`), así que `make dev` y luego `make pre` no necesitan `init -reconfigure` y no pueden mezclar estados.
 
 > En una empresa, en local solo tendrías permisos de lectura en pro: los cambios en pro van **siempre** por el pipeline con aprobación. Aquí tu usuario es administrador de las tres cuentas, así que `entorno.sh pro` te lo recuerda.
 
@@ -156,9 +169,9 @@ Atajo sin `source`, en una línea: `./scripts/tf.sh pre plan` (también `apply`,
 Desde tu portátil, para cada entorno:
 
 ```bash
-./scripts/tf.sh pro destroy
-./scripts/tf.sh pre destroy
-./scripts/tf.sh dev destroy
+make destroy-pro CONFIRMAR=pro
+make destroy-pre CONFIRMAR=pre
+make destroy-dev CONFIRMAR=dev
 ```
  Al final, vacía el bucket del estado de cada cuenta y destruye el bootstrap: `cd bootstrap && terraform workspace select <entorno>` y `terraform destroy -var=entorno=<entorno> -var=aws_account_id=<cuenta>` con el perfil de esa cuenta.
 
