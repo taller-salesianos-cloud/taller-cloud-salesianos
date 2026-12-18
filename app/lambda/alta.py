@@ -65,7 +65,7 @@ def _crear(event):
         return _response(400, {"error": "El nombre tiene que tener entre 2 y 80 caracteres"})
     if ciclo not in CICLOS:
         return _response(400, {"error": "Ciclo no válido", "ciclos": CICLOS})
-    if curso not in (1, 2):
+    if isinstance(curso, bool) or curso not in (1, 2):
         return _response(400, {"error": "El curso tiene que ser 1 o 2"})
 
     matricula = {

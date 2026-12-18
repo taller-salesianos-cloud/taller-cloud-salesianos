@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ENTORNO="${1:?Uso: $0 <dev|pre|pro> [region]}"
-REGION="${2:-eu-south-2}"
+REGION="${2:-eu-west-1}"
 TABLA="matriculas-${ENTORNO}"
 
 for ID in $(aws dynamodb scan --table-name "$TABLA" --region "$REGION" \

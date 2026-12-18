@@ -1,0 +1,107 @@
+name: terraform (un entorno)
+
+# Workflow reutilizable: hace plan y, si se pide, apply de UN entorno.
+# Lo llama deploy.yml una vez por entorno (dev, pre, pro).
+#
+#   plan  -> sin aprobación. El plan sale en el resumen del job para revisarlo.
+#   apply -> corre en el "environment" de GitHub del entorno. En pro, GitHub
+#            lo para hasta que alguien de los "Required reviewers" lo aprueba.
+on:
+  workflow_call:
+    inputs:
+      entorno:
+        description: dev, pre o pro
+        type: string
+        required: true
+      aplicar:
+        description: Si es false, solo hace plan (Pull Requests)
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write # para entrar en AWS con OIDC, sin claves
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_VERSION: "~1.17"
+  TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }} # el correo no está en Git
+  VAR_FILES: -var-file=envs/comun.tfvars -var-file=envs/${{ inputs.entorno }}/terraform.tfvars
+
+defaults:
+  run:
+    working-directory: infra
+    shell: bash # con pipefail: si "terraform plan | tee" falla, el paso falla
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - name: Formato
+        run: terraform fmt -check -recursive
+      - name: Init
+        run: terraform init -input=false -backend-config=envs/${{ inputs.entorno }}/backend.hcl -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+      - name: Validate
+        run: terraform validate
+      - name: Plan
+        # En las Pull Requests no se bloquea el estado: solo se mira
+        run: terraform plan -input=false -no-color ${{ !inputs.aplicar && '-lock=false' || '' }} $VAR_FILES | tee plan.txt
+      - name: Plan en el resumen del job
+        if: always()
+        run: |
+          {
+            echo "## Plan de ${{ inputs.entorno }}"
+            echo '```'
+            grep -E '^\s+# |^Plan:|^No changes' plan.txt || echo "(sin plan)"
+            echo '```'
+            echo "<details><summary>Plan completo</summary>"
+            echo; echo '```'; cat plan.txt; echo '```'; echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    name: apply
+    if: inputs.aplicar
+    needs: plan
+    runs-on: ubuntu-latest
+    # Aquí es donde GitHub pide aprobación (Settings > Environments > pro)
+    environment: ${{ inputs.entorno }}
+    # Nunca dos apply a la vez en el mismo entorno
+    concurrency:
+      group: apply-${{ inputs.entorno }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - name: Init
+        run: terraform init -input=false -backend-config=envs/${{ inputs.entorno }}/backend.hcl -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+      - name: Apply
+        # No se reutiliza el fichero del plan a propósito: lleva las contraseñas
+        # de Cognito en claro y en un repo público los artefactos los ve cualquiera.
+        run: terraform apply -input=false -auto-approve $VAR_FILES
+      - name: Prueba tras el despliegue
+        run: ../scripts/prueba-despliegue.sh "$(terraform output -raw api_url)" "$(terraform output -raw cognito_client_id)" ${{ inputs.entorno }}
+      - name: Enlaces en el resumen
+        run: |
+          {
+            echo "## ${{ inputs.entorno }} desplegado"
+            echo "- Web: $(terraform output -raw web_url)"
+            echo "- Secretaría: $(terraform output -raw secretaria_url)"
+            echo "- Panel: $(terraform output -raw dashboard_url)"
+          } >> "$GITHUB_STEP_SUMMARY"

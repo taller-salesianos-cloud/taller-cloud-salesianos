@@ -36,8 +36,8 @@ resource "aws_apigatewayv2_route" "this" {
   route_key = each.key
   target    = "integrations/${aws_apigatewayv2_integration.service[each.value.service].id}"
 
-  # Las rutas de secretaría pasan antes por el authorizer
-  authorization_type = each.value.secretaria ? "CUSTOM" : "NONE"
+  # Las rutas de secretaría exigen un token válido de Cognito (ver cognito.tf)
+  authorization_type = each.value.secretaria ? "JWT" : "NONE"
   authorizer_id      = each.value.secretaria ? aws_apigatewayv2_authorizer.secretaria.id : null
 }
 

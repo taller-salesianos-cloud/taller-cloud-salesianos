@@ -12,7 +12,7 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = ">= 5.80"
+      version = "~> 6.0"
     }
   }
 }
@@ -31,13 +31,13 @@ provider "aws" {
 variable "aws_region" {
   description = "Región de AWS."
   type        = string
-  default     = "eu-south-2"
+  default     = "eu-west-1"
 }
 
 variable "github_repo" {
   description = "Repositorio de GitHub con formato usuario/repo."
   type        = string
-  default     = "juan-cloudops/taller-cloud-salesianos"
+  default     = "taller-salesianos-cloud/taller-cloud-salesianos"
 }
 
 data "aws_caller_identity" "current" {}
@@ -121,6 +121,7 @@ resource "aws_iam_role_policy" "github" {
           "logs:*",
           "cloudwatch:*",
           "sns:*",
+          "cognito-idp:*",
         ]
         Resource = "*"
       },

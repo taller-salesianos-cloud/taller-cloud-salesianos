@@ -29,23 +29,6 @@ resource "aws_cloudwatch_metric_alarm" "errors" {
   ok_actions          = [aws_sns_topic.alerts.arn]
 }
 
-# ---------- Alarma: el authorizer falla (secretaría no podría entrar) ----------
-resource "aws_cloudwatch_metric_alarm" "autorizador" {
-  alarm_name          = "${local.name}-autorizador-errores"
-  alarm_description   = "El authorizer de secretaría (${var.environment}) está fallando: revisa sus logs en CloudWatch."
-  namespace           = "AWS/Lambda"
-  metric_name         = "Errors"
-  dimensions          = { FunctionName = aws_lambda_function.autorizador.function_name }
-  statistic           = "Sum"
-  period              = 60
-  evaluation_periods  = 1
-  threshold           = 0
-  comparison_operator = "GreaterThanThreshold"
-  treat_missing_data  = "notBreaching"
-  alarm_actions       = [aws_sns_topic.alerts.arn]
-  ok_actions          = [aws_sns_topic.alerts.arn]
-}
-
 # ---------- Alarma: la API rechaza peticiones (límite superado) ----------
 resource "aws_cloudwatch_metric_alarm" "api_4xx" {
   alarm_name          = "${local.name}-limite-api"
@@ -130,7 +113,7 @@ resource "aws_cloudwatch_dashboard" "this" {
           title = "Estado de las alarmas"
           alarms = concat(
             [for a in aws_cloudwatch_metric_alarm.errors : a.arn],
-            [aws_cloudwatch_metric_alarm.autorizador.arn, aws_cloudwatch_metric_alarm.api_4xx.arn],
+            [aws_cloudwatch_metric_alarm.api_4xx.arn],
           )
         }
       },

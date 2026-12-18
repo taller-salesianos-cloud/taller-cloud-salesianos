@@ -13,7 +13,8 @@ Matrícula online para el centro, desplegada en AWS **como en una empresa de ver
                                   ┌─► Lambda "alta"     (escribe) ─┐
 Navegador ──► S3 (web) ──► API Gateway                                ├─► DynamoDB
                              │    └─► Lambda "consulta" (lee)     ─┘
-                             └─ rutas de secretaría ─► Lambda "autorizador" ─► clave en SSM
+                             └─ rutas de secretaría: exigen token de Cognito (JWT)
+Secretaría ──► login en Cognito (usuario + contraseña) ──► token ──► API Gateway lo valida
 CloudWatch (panel + una alarma por servicio) ──► SNS ──► correo de soporte
 ```
 
@@ -22,8 +23,8 @@ CloudWatch (panel + una alarma por servicio) ──► SNS ──► correo de s
 | `GET /ciclos` | Cualquiera | consulta |
 | `POST /matriculas` | Cualquiera | alta |
 | `GET /matriculas/{id}` | Cualquiera con su código | consulta |
-| `GET /matriculas` | **Solo secretaría** (authorizer) | consulta |
-| `PATCH /matriculas/{id}` | **Solo secretaría** (authorizer) | alta |
+| `GET /matriculas` | **Solo secretaría** (login con Cognito) | consulta |
+| `PATCH /matriculas/{id}` | **Solo secretaría** (login con Cognito) | alta |
 
 Todo es serverless: si nadie usa la app, no se paga. Se crea tres veces, una por entorno, con el mismo código.
 
@@ -33,11 +34,11 @@ Todo es serverless: si nadie usa la app, no se paga. Se crea tres veces, una por
 |---|---|
 | `bootstrap/` | Se aplica **una vez** desde tu portátil: bucket del estado de Terraform y acceso de GitHub a AWS con OIDC. |
 | `infra/` | La aplicación en Terraform. Un fichero por pieza: `storage.tf`, `lambda.tf`, `api.tf`, `web.tf` y `monitoring.tf`. |
-| `infra/envs/` | Lo que cambia entre entornos: `comun.tfvars` (ciclos ofertados), `dev`/`pre`/`pro.tfvars` y dónde se guarda el estado de cada uno. |
-| `app/lambda/` | Los dos microservicios en Python (`alta.py` y `consulta.py`) y el authorizer de secretaría (`autorizador.py`). |
-| `app/web/` | La web. Con `?secretaria=1` pide la clave de secretaría y muestra el listado con aceptar y rechazar. |
+| `infra/envs/` | `comun.tfvars` (lo que comparten los tres, como los ciclos) y una carpeta por entorno (`dev/`, `pre/`, `pro/`) con su `terraform.tfvars` y su `backend.hcl` (dónde se guarda su estado). |
+| `app/lambda/` | Los dos microservicios en Python: `alta.py` y `consulta.py`. |
+| `app/web/` | La web. El botón **Acceso secretaría** (o `?secretaria=1`) lleva al login y al listado con aceptar y rechazar. |
 | `.github/workflows/deploy.yml` | El pipeline: plan en cada Pull Request; dev, pre y pro al hacer merge. |
-| `scripts/` | Prueba tras el despliegue, simulador de matrículas y borrado de matrículas. |
+| `scripts/` | Terraform en local (`tf.sh`), prueba tras el despliegue, simulador de matrículas y borrado de matrículas. |
 | `docs/guion.md` | El guion del taller, paso a paso. |
 
 ## Preparación (hazlo uno o dos días antes)
@@ -53,33 +54,73 @@ Todo es serverless: si nadie usa la app, no se paga. Se crea tres veces, una por
 ```bash
 cd bootstrap
 terraform init
-terraform apply -var="github_repo=juan-cloudops/taller-cloud-salesianos"
+terraform apply   # repo por defecto: taller-salesianos-cloud/taller-cloud-salesianos
 ```
 
 Apunta las tres salidas: `aws_role_arn`, `tf_state_bucket` y `aws_region`.
 
 ### 3. GitHub
 
-1. Crea el repositorio `taller-cloud-salesianos` como **público** y sube este código.
-   - Las aprobaciones de entorno son gratis en repositorios públicos; en los privados hacen falta planes de pago de GitHub.
-2. **Settings → Secrets and variables → Actions → Variables**: crea `AWS_ROLE_ARN`, `TF_STATE_BUCKET` y `AWS_REGION` con las salidas del bootstrap.
-3. **Settings → Environments**: crea `dev`, `pre` y `pro`.
-   - En `pro`, activa **Required reviewers** y añade a quien aprueba (Raúl y/o tú).
-   - Si vas a aprobar tú mismo tus despliegues, deja **desactivado** "Prevent self-review".
-4. **Settings → Branches**: protege `main` para que solo se cambie con Pull Request (opcional, pero muy de empresa).
+1. Crea la organización **`taller-salesianos-cloud`** en <https://github.com/account/organizations/new> (plan Free). Es lo único que se hace a mano.
+2. Ejecuta, con todo commiteado en `main`:
+   ```bash
+   ALERT_EMAIL=tu@correo ./scripts/github-setup.sh
+   ```
+   El script:
+   - Crea el repositorio **público** en la organización y sube `main`. Las aprobaciones de entorno son gratis en repositorios públicos.
+   - Crea las variables `AWS_ROLE_ARN`, `TF_STATE_BUCKET`, `AWS_REGION` (salidas del bootstrap) y `ALERT_EMAIL`.
+   - Crea los entornos `dev`, `pre` y `pro`, que solo se despliegan desde `main`. **`pro` pide aprobación obligatoria** (por defecto la tuya; para otra persona: `APROBADOR=usuario`).
+   - Protege `main`: solo se cambia con Pull Request y con los planes de los tres entornos en verde.
+
+### El pipeline
+
+| Cuándo | Qué hace |
+|---|---|
+| Pull Request a `main` | `plan` de dev, pre y pro. No cambia nada. El plan sale en el resumen de cada job. |
+| Merge a `main` | dev (plan → apply → prueba) → pre (igual) → pro: plan y **espera aprobación** antes del apply. |
+| A mano (Actions → deploy → Run workflow) | Un solo entorno. Si es pro, también espera aprobación. |
+
+Está en dos ficheros: `.github/workflows/deploy.yml` decide qué entornos tocan y `.github/workflows/terraform.yml` hace el plan y el apply de un entorno.
 
 ### 4. Correos de alarma
 
-1. Pon un correo en `alert_email` de `infra/envs/dev.tfvars`, `pre.tfvars` y `pro.tfvars`.
+1. El correo **no se guarda en Git** (el repositorio es público): va en la variable `ALERT_EMAIL` de GitHub y, en local, en `export TF_VAR_alert_email=tu@correo`.
 2. Tras el primer despliegue, AWS manda un correo de confirmación por entorno: **hay que pulsar el enlace**, si no, no llegan las alarmas.
 
-### 5. Primer despliegue
+### 5. Probar en local (antes de tocar GitHub)
 
-0. Antes del primer push, ejecuta `terraform fmt -recursive` en `infra/` y `bootstrap/` para dejar el formato como lo espera Terraform.
+El estado de los tres entornos va en **un solo bucket**, cada uno en su prefijo:
+
+```
+s3://matriculas-tfstate-<cuenta>/
+├── dev/matriculas/terraform.tfstate
+├── pre/matriculas/terraform.tfstate
+└── pro/matriculas/terraform.tfstate
+```
+
+A mano, igual que lo hace el pipeline (ejemplo con dev):
+
+```bash
+cd infra
+export TF_VAR_alert_email=tu@correo   # opcional
+terraform init -reconfigure \
+  -backend-config=envs/dev/backend.hcl \
+  -backend-config="bucket=matriculas-tfstate-$(aws sts get-caller-identity --query Account --output text)"
+terraform plan  -var-file=envs/comun.tfvars -var-file=envs/dev/terraform.tfvars
+terraform apply -var-file=envs/comun.tfvars -var-file=envs/dev/terraform.tfvars
+terraform output
+```
+
+Para cambiar de entorno, repite el `init -reconfigure` con la carpeta de otro entorno. El atajo `./scripts/tf.sh dev plan|apply|output` hace exactamente esto.
+
+Lo que apliques en local queda en el mismo estado que luego usa GitHub Actions: el pipeline simplemente verá que no hay nada que cambiar.
+
+### 6. Primer despliegue con el pipeline
+
 1. Haz push a `main`. El pipeline crea dev y pre; en pro, aprueba el despliegue.
-2. En el log de cada job tienes las salidas: `web_url`, `secretaria_url`, `api_url`, `dashboard_url` y `clave_secretaria_ssm`.
-   - La clave de secretaría la genera Terraform y está cifrada en SSM, nunca en Git. Para verla:
-     `aws ssm get-parameter --with-decryption --name /matriculas-pro/clave-secretaria --query Parameter.Value --output text`
+2. En el log de cada job tienes las salidas: `web_url`, `secretaria_url`, `api_url`, `dashboard_url` y `usuarios_secretaria`.
+   - Los usuarios de secretaría (`secretaria` y `direccion`, en `envs/comun.tfvars`) los crea Terraform en Cognito. Su contraseña la genera Terraform y está cifrada en SSM, nunca en Git. Para verla:
+     `aws ssm get-parameter --with-decryption --name /matriculas-pro/secretaria/secretaria --query Parameter.Value --output text`
 3. Pide y acepta una matrícula y **ensaya el incidente entero** (`docs/guion.md`).
 4. Graba un vídeo del ensayo como plan B.
 5. Deja los datos limpios: `./scripts/reset-matriculas.sh pro`.
@@ -89,16 +130,14 @@ Apunta las tres salidas: `aws_role_arn`, `tf_state_bucket` y `aws_region`.
 Desde tu portátil, para cada entorno:
 
 ```bash
-cd infra
-terraform init -reconfigure -backend-config=envs/pro.backend.hcl \
-  -backend-config="bucket=<tf_state_bucket>" -backend-config="region=eu-south-2"
-terraform destroy -var-file=envs/comun.tfvars -var-file=envs/pro.tfvars
+./scripts/tf.sh pro destroy
+./scripts/tf.sh pre destroy
+./scripts/tf.sh dev destroy
 ```
-
-Repite con `pre` y `dev`. Al final, vacía el bucket del estado y destruye `bootstrap/`.
+ Al final, vacía el bucket del estado y destruye `bootstrap/`.
 
 ## Notas
 
-- **Región:** por defecto `eu-south-2` (España). Si algún servicio diera problemas allí, cambia a `eu-west-1` (Irlanda) en los `.tfvars`, en el bootstrap y en la variable `AWS_REGION`.
+- **Región:** `eu-west-1` (Irlanda), que está activa en todas las cuentas. `eu-south-2` (España) habría que activarla antes en la cuenta. Para cambiarla: `envs/*/terraform.tfvars`, `envs/*/backend.hcl`, el bootstrap y la variable `AWS_REGION` de GitHub.
 - **Web por HTTP:** S3 publica la web sin HTTPS. Para el taller sobra; en un proyecto real se pondría CloudFront delante.
 - **Permisos del pipeline:** el rol de GitHub solo puede tocar los servicios de la aplicación y los roles `matriculas-*`. En una empresa se afinaría todavía más.

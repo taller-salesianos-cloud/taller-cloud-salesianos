@@ -3,57 +3,104 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrículas · Salesianos Pizarrales</title>
+<title>Matrícula online · Salesianos Salamanca-Pizarrales</title>
+<link rel="icon" href="logo.png">
 <script src="config.js"></script>
 <style>
-  :root { --ink:#0E1726; --paper:#F5F3EE; --card:#FCFBF8; --acc:#B04A05; --line:#D9D3C5; --body:#3E4A5C;
-          --ok:#2F6F4E; --ko:#A3231F; --pend:#8A6D00; }
+  /* Colores corporativos de Salesianos: rojo del logo y gris de "salesianos" */
+  :root { --rojo:#D6001C; --rojo-osc:#A80016; --rojo-claro:#FDECEE; --gris:#4F5F6E; --ink:#1F2933;
+          --fondo:#F3F4F6; --card:#FFFFFF; --line:#E3E6EA; --body:#5B6773;
+          --ok:#1E7B4F; --ko:#C0182B; --pend:#B7791F; }
   * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--paper); color:var(--ink); }
-  header { background:var(--ink); color:#F5F3EE; padding:20px 32px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
-  header h1 { font-size:22px; margin:0; flex:1; }
-  .env { font: 600 13px/1 ui-monospace, monospace; letter-spacing:.08em; padding:7px 10px; border-radius:6px; color:#fff; }
-  .env.dev { background:#2F6F4E; } .env.pre { background:#B04A05; } .env.pro { background:#5A2CA0; }
-  .svc { font-size:14px; padding:6px 10px; border-radius:999px; background:#16233A; }
-  .svc b { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; background:#8C9AB0; }
-  .svc.ok b { background:#4CC38A; } .svc.ko b { background:#FF5C5C; }
-  main { max-width:1100px; margin:0 auto; padding:28px 24px 48px; display:grid; grid-template-columns: 360px 1fr; gap:24px; }
-  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px; }
-  h2 { font-size:18px; margin:0 0 16px; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--fondo); color:var(--ink); }
+
+  /* Cabecera blanca con el logo y una franja roja arriba */
+  header { background:#fff; border-top:5px solid var(--rojo); box-shadow:0 1px 0 var(--line), 0 4px 16px rgba(31,41,51,.05); }
+  .barra { max-width:1100px; margin:0 auto; padding:14px 24px; display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
+  .logo { height:46px; width:auto; display:block; }
+  .sep { width:1px; height:34px; background:var(--line); }
+  header h1 { font-size:18px; font-weight:600; color:var(--gris); margin:0; flex:1; letter-spacing:.01em; }
+  .estado-svc { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .env { font: 700 12px/1 ui-monospace, monospace; letter-spacing:.1em; padding:7px 10px; border-radius:6px; color:#fff; }
+  .env.dev { background:#1E7B4F; } .env.pre { background:#B7791F; } .env.pro { background:var(--gris); }
+  .svc { font-size:13px; color:var(--gris); padding:6px 11px; border-radius:999px; background:#F1F3F5; border:1px solid var(--line); }
+  .svc b { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; background:#AAB4BE; vertical-align:1px; }
+  .svc.ok b { background:#22A06B; box-shadow:0 0 0 3px rgba(34,160,107,.18); }
+  .svc.ko b { background:var(--rojo); box-shadow:0 0 0 3px rgba(214,0,28,.18); }
+
+  /* Franja de bienvenida en rojo corporativo */
+  .hero { background:linear-gradient(120deg, var(--rojo) 0%, var(--rojo-osc) 100%); color:#fff; }
+  .hero div { max-width:1100px; margin:0 auto; padding:26px 24px 30px; }
+  .hero h2 { font-size:26px; margin:0 0 6px; color:#fff; }
+  .hero p { margin:0; opacity:.92; font-size:15px; }
+
+  main { max-width:1100px; margin:-14px auto 0; padding:0 24px 40px; display:grid; grid-template-columns: 380px 1fr; gap:22px; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } .sep { display:none; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:24px; box-shadow:0 2px 10px rgba(31,41,51,.05); }
+  .card h2 { font-size:17px; margin:0 0 16px; padding-left:10px; border-left:4px solid var(--rojo); color:var(--ink); }
   label { display:block; font-size:13px; font-weight:600; color:var(--body); margin:12px 0 6px; }
-  input, select { width:100%; font:inherit; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; }
-  button { font:inherit; font-weight:600; cursor:pointer; border:0; border-radius:8px; padding:11px 14px; }
-  .primary { width:100%; margin-top:18px; background:var(--acc); color:#fff; }
+  input, select { width:100%; font:inherit; padding:10px 12px; border:1px solid #CDD3D9; border-radius:8px; background:#fff; transition:border-color .15s, box-shadow .15s; }
+  input:focus, select:focus { outline:none; border-color:var(--rojo); box-shadow:0 0 0 3px rgba(214,0,28,.15); }
+  button { font:inherit; font-weight:600; cursor:pointer; border:0; border-radius:8px; padding:11px 14px; transition:background .15s, transform .05s; }
+  button:active { transform:translateY(1px); }
+  button:disabled { opacity:.6; cursor:wait; }
+  .primary { width:100%; margin-top:18px; background:var(--rojo); color:#fff; }
+  .primary:hover { background:var(--rojo-osc); }
   .msg { min-height:22px; margin-top:12px; font-size:14px; font-weight:600; }
   .msg.ok { color:var(--ok); } .msg.ko { color:var(--ko); }
-  .resumen { display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap; }
-  .kpi { flex:1; min-width:110px; border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
-  .kpi span { display:block; font-size:24px; font-weight:700; }
+  .resumen { display:flex; gap:12px; margin-bottom:18px; flex-wrap:wrap; }
+  .kpi { flex:1; min-width:110px; border:1px solid var(--line); border-radius:10px; padding:12px 14px; color:var(--body); font-size:13px; font-weight:600; border-top:4px solid var(--line); }
+  .kpi.pendiente { border-top-color:var(--pend); } .kpi.aceptada { border-top-color:var(--ok); } .kpi.rechazada { border-top-color:var(--ko); }
+  .kpi span { display:block; font-size:28px; font-weight:700; color:var(--ink); margin-top:4px; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
-  th { text-align:left; color:var(--body); font-weight:600; border-bottom:2px solid var(--ink); padding:8px 6px; }
-  td { border-bottom:1px solid var(--line); padding:9px 6px; }
-  .estado { font-size:12px; font-weight:700; padding:4px 8px; border-radius:999px; color:#fff; }
+  th { text-align:left; color:var(--body); font-size:12px; text-transform:uppercase; letter-spacing:.05em; font-weight:700; border-bottom:2px solid var(--rojo); padding:8px 6px; }
+  td { border-bottom:1px solid var(--line); padding:10px 6px; }
+  tbody tr:hover { background:#FAFAFB; }
+  .estado { font-size:12px; font-weight:700; padding:4px 9px; border-radius:999px; color:#fff; text-transform:capitalize; }
   .estado.pendiente { background:var(--pend); } .estado.aceptada { background:var(--ok); } .estado.rechazada { background:var(--ko); }
   .acc { background:var(--ok); color:#fff; padding:6px 10px; margin-right:6px; }
-  .rej { background:var(--ko); color:#fff; padding:6px 10px; }
+  .rej { background:#fff; color:var(--ko); border:1px solid var(--ko); padding:5px 10px; }
+  .rej:hover { background:var(--rojo-claro); }
   .vacio { color:var(--body); padding:16px 0; }
-  .codigo { font: 700 20px/1 ui-monospace, monospace; letter-spacing:.06em; background:#fff; border:1px dashed var(--acc); border-radius:8px; padding:10px 12px; display:inline-block; margin-top:6px; }
+  .codigo { font: 700 22px/1 ui-monospace, monospace; letter-spacing:.08em; color:var(--rojo); background:var(--rojo-claro); border:1px dashed var(--rojo); border-radius:8px; padding:10px 14px; display:inline-block; margin-top:8px; }
   .fila { display:flex; gap:8px; margin-top:6px; } .fila input { flex:1; }
-  .secundario { background:var(--ink); color:#fff; }
-  .denegado { margin-top:14px; padding:14px; border-radius:10px; background:#FBEAEA; color:var(--ko); font-weight:700; display:none; }
+  .secundario { background:var(--gris); color:#fff; }
+  .secundario:hover { background:#3E4B57; }
+  .denegado { margin-top:14px; padding:14px; border-radius:10px; background:var(--rojo-claro); border-left:4px solid var(--rojo); color:var(--ko); font-weight:700; display:none; }
   .mias { margin-top:10px; font-size:14px; }
-  .mias div { display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); }
+  .mias div { display:flex; justify-content:space-between; align-items:center; padding:9px 0; border-bottom:1px solid var(--line); }
   .oculto { display:none !important; }
+  .enlace { font-size:13px; font-weight:600; color:var(--rojo); text-decoration:none; padding:6px 11px; border:1px solid var(--rojo); border-radius:999px; }
+  .enlace:hover { background:var(--rojo-claro); }
+  #login-card { max-width:440px; width:100%; justify-self:center; }
+  #login-card .candado { width:44px; height:44px; border-radius:50%; background:var(--rojo-claro); color:var(--rojo); display:grid; place-items:center; font-size:22px; margin-bottom:12px; }
+  .ayuda { font-size:13px; color:var(--body); margin:14px 0 0; }
+  .cabecera-lista { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px; }
+  .cabecera-lista h2 { margin:0; }
+  .salir { background:#fff; color:var(--gris); border:1px solid var(--line); padding:7px 12px; font-size:13px; }
+  .salir:hover { background:#F1F3F5; }
+  footer { max-width:1100px; margin:0 auto; padding:0 24px 32px; color:var(--body); font-size:13px; display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  footer b { color:var(--gris); }
 </style>
 </head>
 <body>
 <header>
-  <span id="env" class="env">…</span>
-  <h1 id="titulo">Matrículas · Salesianos Pizarrales</h1>
-  <span id="svc-alta" class="svc"><b></b>Servicio de alta</span>
-  <span id="svc-consulta" class="svc"><b></b>Servicio de consulta</span>
+  <div class="barra">
+    <img class="logo" src="logo.png" alt="Salesianos Salamanca-Pizarrales">
+    <span class="sep"></span>
+    <h1 id="titulo">Matrícula online</h1>
+    <div class="estado-svc">
+      <span id="svc-alta" class="svc"><b></b>Alta</span>
+      <span id="svc-consulta" class="svc"><b></b>Consulta</span>
+      <span id="env" class="env">…</span>
+      <a id="cambiar-vista" class="enlace" href="?secretaria=1">Acceso secretaría</a>
+    </div>
+  </div>
 </header>
+<section class="hero"><div>
+  <h2 id="hero-titulo">Solicita tu plaza en Formación Profesional</h2>
+  <p id="hero-texto">Pide tu matrícula en un minuto y consulta su estado cuando quieras con tu código.</p>
+</div></section>
 <main>
   <!-- ===== Vista de alumno ===== -->
   <section class="card" id="form-card">
@@ -77,25 +124,35 @@
     <div class="mias" id="mias"></div>
     <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
     <h2>Listado de todos los alumnos</h2>
-    <p style="color:var(--body);font-size:14px;margin:0 0 12px">Solo secretaría. Prueba a entrar sin clave:</p>
+    <p style="color:var(--body);font-size:14px;margin:0 0 12px">Solo secretaría. Prueba a entrar sin iniciar sesión:</p>
     <button class="secundario" id="probar-listado">Ver todas las matrículas</button>
     <div class="denegado" id="denegado"></div>
   </section>
 
   <!-- ===== Vista de secretaría (?secretaria=1) ===== -->
   <section class="card oculto" id="login-card">
+    <div class="candado">🔒</div>
     <h2>Acceso de secretaría</h2>
-    <label for="clave">Clave de secretaría</label>
-    <div class="fila"><input id="clave" type="password" autocomplete="off"><button class="primary" style="width:auto;margin:0" id="entrar">Entrar</button></div>
+    <form id="login-form">
+      <label for="usuario">Usuario</label>
+      <input id="usuario" autocomplete="username" autocapitalize="none" required>
+      <label for="clave">Contraseña</label>
+      <input id="clave" type="password" autocomplete="current-password" required>
+      <button class="primary" type="submit" id="entrar">Iniciar sesión</button>
+    </form>
     <div class="denegado" id="denegado-sec"></div>
+    <p class="ayuda">Inicio de sesión con Amazon Cognito. API Gateway comprueba el token en cada petición: sin él no se ve ningún dato de alumnos.</p>
   </section>
 
   <section class="card oculto" id="lista-card">
-    <h2>Estado de las matrículas</h2>
+    <div class="cabecera-lista">
+      <h2>Estado de las matrículas</h2>
+      <span><span class="ayuda" id="conectado" style="margin-right:10px"></span><button class="salir" id="salir">Cerrar sesión</button></span>
+    </div>
     <div class="resumen">
-      <div class="kpi">Pendientes<span id="n-pendiente">–</span></div>
-      <div class="kpi">Aceptadas<span id="n-aceptada">–</span></div>
-      <div class="kpi">Rechazadas<span id="n-rechazada">–</span></div>
+      <div class="kpi pendiente">Pendientes<span id="n-pendiente">–</span></div>
+      <div class="kpi aceptada">Aceptadas<span id="n-aceptada">–</span></div>
+      <div class="kpi rechazada">Rechazadas<span id="n-rechazada">–</span></div>
     </div>
     <table>
       <thead><tr><th>Alumno</th><th>Ciclo</th><th>Curso</th><th>Estado</th><th>Acción</th></tr></thead>
@@ -103,6 +160,10 @@
     </table>
   </section>
 </main>
+<footer>
+  <span><b>Salesianos Salamanca-Pizarrales</b> · Secretaría</span>
+  <span>Taller Cloud · AWS serverless desplegado con Terraform</span>
+</footer>
 <script>
   const cfg = window.MATRICULAS || {};
   const api = cfg.apiUrl;
@@ -122,12 +183,8 @@
   }
   function celda(texto) { const td = document.createElement("td"); td.textContent = texto; return td; }
   function insignia(estado) { const s = document.createElement("span"); s.className = "estado " + estado; s.textContent = estado; return s; }
-  function mostrarDenegado(el, status) {
-    el.style.display = "block";
-    el.textContent = status === 401
-      ? "Acceso denegado (401): no has enviado ninguna clave. API Gateway te ha parado antes de llegar a los datos."
-      : "Acceso denegado (403): la clave no es válida. El authorizer no te deja pasar.";
-  }
+  function mostrarDenegado(el, texto) { el.style.display = "block"; el.textContent = texto; }
+  const DENEGADO_401 = "Acceso denegado (401): no has iniciado sesión. API Gateway te ha parado antes de llegar a los datos.";
 
   // ---------- Servicio de consulta (público): ciclos ----------
   async function cargarCiclos() {
@@ -206,24 +263,59 @@
     const el = $("denegado");
     const r = await fetch(api + "/matriculas").catch(() => null);
     if (!r) { el.style.display = "block"; el.textContent = "La API no responde."; return; }
-    if (r.status === 401 || r.status === 403) { mostrarDenegado(el, r.status); return; }
+    if (r.status === 401 || r.status === 403) { mostrarDenegado(el, DENEGADO_401); return; }
     el.style.display = "block"; el.textContent = "Respuesta " + r.status + ": esto no debería pasar.";
   }
 
+  // ---------- Secretaría: login con Cognito ----------
+  // La web habla directamente con Cognito (sin librerías): manda usuario y
+  // contraseña y recibe un token firmado (JWT) que caduca en 1 hora.
+  async function iniciarSesion(usuario, password) {
+    const c = cfg.cognito || {};
+    const r = await fetch("https://cognito-idp." + c.region + ".amazonaws.com/", {
+      method: "POST",
+      headers: { "content-type": "application/x-amz-json-1.1", "x-amz-target": "AWSCognitoIdentityProviderService.InitiateAuth" },
+      body: JSON.stringify({ AuthFlow: "USER_PASSWORD_AUTH", ClientId: c.clientId, AuthParameters: { USERNAME: usuario, PASSWORD: password } })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.AuthenticationResult) {
+      throw new Error((data.__type || "").includes("NotAuthorized") ? "Usuario o contraseña incorrectos." : "No se ha podido iniciar sesión (" + (data.__type || r.status) + ").");
+    }
+    return data.AuthenticationResult.AccessToken;
+  }
+  const token = () => leer("token", true) || "";
+  const auth = () => ({ authorization: "Bearer " + token() });
+  function quienSoy() {
+    try { return JSON.parse(atob(token().split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).username || ""; } catch (e) { return ""; }
+  }
+  // Cuánto le queda al token (lo dice el propio token, en el campo "exp")
+  function caducidad() {
+    try { return JSON.parse(atob(token().split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).exp * 1000; } catch (e) { return 0; }
+  }
+  function pintarSesion() {
+    const s = Math.max(0, Math.floor((caducidad() - Date.now()) / 1000));
+    const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), seg = String(s % 60).padStart(2, "0");
+    $("conectado").textContent = "Conectado como " + quienSoy() + " · la sesión caduca en " + (h ? h + " h " + m + " min" : m + ":" + seg);
+  }
+  function cerrarSesion(motivo) {
+    // Se olvida el token: si no, el refresco cada 4 s seguiría generando 401
+    // y acabaría saltando la alarma de 4xx de la API
+    try { sessionStorage.removeItem("token"); } catch (e) {}
+    $("lista-card").classList.add("oculto"); $("login-card").classList.remove("oculto");
+    if (motivo) mostrarDenegado($("denegado-sec"), motivo);
+  }
+
   // ---------- Secretaría: listado completo y aceptar/rechazar ----------
-  const clave = () => leer("clave", true) || "";
   async function cargarListado() {
-    if (!clave()) return;
+    if (!token()) return;
     try {
-      const r = await fetch(api + "/matriculas", { headers: { authorization: clave() } });
-      if (r.status === 401 || r.status === 403) {
-        $("lista-card").classList.add("oculto"); $("login-card").classList.remove("oculto");
-        mostrarDenegado($("denegado-sec"), r.status); return;
-      }
+      const r = await fetch(api + "/matriculas", { headers: auth() });
+      if (r.status === 401 || r.status === 403) { cerrarSesion("Tu sesión ha caducado (401). Vuelve a iniciar sesión."); return; }
       if (!r.ok) throw new Error(r.status);
       const data = await r.json();
       estadoServicio("svc-consulta", true);
       $("login-card").classList.add("oculto"); $("lista-card").classList.remove("oculto");
+      pintarSesion();
       for (const e of ["pendiente", "aceptada", "rechazada"]) $("n-" + e).textContent = data.resumen[e] || 0;
       const filas = $("filas"); filas.innerHTML = "";
       if (!data.matriculas.length) {
@@ -247,7 +339,7 @@
   async function cambiar(id, estado) {
     try {
       const r = await fetch(api + "/matriculas/" + encodeURIComponent(id), {
-        method: "PATCH", headers: { "content-type": "application/json", authorization: clave() },
+        method: "PATCH", headers: { "content-type": "application/json", ...auth() },
         body: JSON.stringify({ estado })
       });
       if (!r.ok) throw new Error(r.status);
@@ -259,10 +351,24 @@
   cargarCiclos();
   if (secretaria) {
     $("titulo").textContent = "Secretaría · Matrículas";
+    $("hero-titulo").textContent = "Panel de secretaría";
+    $("hero-texto").textContent = "Revisa las solicitudes y acepta o rechaza cada matrícula.";
     $("form-card").classList.add("oculto"); $("alumno-card").classList.add("oculto");
     document.querySelector("main").style.gridTemplateColumns = "1fr";
     $("login-card").classList.remove("oculto");
-    $("entrar").onclick = () => { guardar("clave", $("clave").value, true); $("denegado-sec").style.display = "none"; cargarListado(); };
+    $("cambiar-vista").textContent = "← Web de alumnos"; $("cambiar-vista").href = "./";
+    $("login-form").onsubmit = async ev => {
+      ev.preventDefault();
+      const boton = $("entrar"); boton.disabled = true;
+      $("denegado-sec").style.display = "none";
+      try {
+        guardar("token", await iniciarSesion($("usuario").value.trim(), $("clave").value), true);
+        $("clave").value = ""; cargarListado();
+      } catch (e) { mostrarDenegado($("denegado-sec"), e.message); }
+      finally { boton.disabled = false; }
+    };
+    $("salir").onclick = () => cerrarSesion();
+    setInterval(() => { if (token()) pintarSesion(); }, 1000);
     cargarListado();
     setInterval(cargarListado, 4000);
   } else {

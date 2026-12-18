@@ -9,14 +9,31 @@ variable "environment" {
 }
 
 variable "aws_region" {
-  description = "Región de AWS. Por defecto, la de España (Aragón)."
+  description = "Región de AWS. Por defecto, Irlanda."
   type        = string
-  default     = "eu-south-2"
+  default     = "eu-west-1"
 }
 
 variable "ciclos" {
   description = "Ciclos formativos en los que se puede pedir matrícula."
   type        = list(string)
+}
+
+variable "usuarios_secretaria" {
+  description = "Usuarios de secretaría que se crean en Cognito, con su contraseña en SSM."
+  type        = list(string)
+  default     = ["secretaria"]
+}
+
+variable "token_minutos" {
+  description = "Minutos que dura el token de secretaría. Si alguien lo roba, solo le sirve hasta que caduque."
+  type        = number
+  default     = 60
+
+  validation {
+    condition     = var.token_minutos >= 5 && var.token_minutos <= 1440
+    error_message = "Cognito acepta entre 5 minutos y 24 horas (1440)."
+  }
 }
 
 variable "alert_email" {

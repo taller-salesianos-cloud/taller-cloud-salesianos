@@ -49,6 +49,15 @@ resource "aws_s3_object" "index" {
   cache_control = "no-cache"
 }
 
+resource "aws_s3_object" "logo" {
+  bucket        = aws_s3_bucket.web.id
+  key           = "logo.png"
+  source        = "${path.module}/../app/web/logo.png"
+  etag          = filemd5("${path.module}/../app/web/logo.png")
+  content_type  = "image/png"
+  cache_control = "max-age=86400"
+}
+
 # Configuración que lee la web: a qué API llamar y en qué entorno está
 resource "aws_s3_object" "config" {
   bucket = aws_s3_bucket.web.id
@@ -56,6 +65,10 @@ resource "aws_s3_object" "config" {
   content = "window.MATRICULAS = ${jsonencode({
     apiUrl      = aws_apigatewayv2_api.this.api_endpoint
     environment = var.environment
+    cognito = {
+      region   = var.aws_region
+      clientId = aws_cognito_user_pool_client.web.id
+    }
   })};"
   content_type  = "application/javascript; charset=utf-8"
   cache_control = "no-cache"

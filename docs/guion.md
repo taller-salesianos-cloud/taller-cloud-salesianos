@@ -1,6 +1,6 @@
 # Guion del taller (30 minutos)
 
-**El encargo:** el centro quiere sacar las matrículas del papel y de la cola de secretaría. Montamos una aplicación en AWS con **dos microservicios**: **alta** (pedir matrícula y que secretaría la acepte o rechace) y **consulta** (ver el estado: pendiente, aceptada o rechazada). Cualquiera puede pedir matrícula y consultar **la suya** con su código; **el listado de todos y aceptar/rechazar es solo para secretaría**, protegido con un **Lambda authorizer** en API Gateway.
+**El encargo:** el centro quiere sacar las matrículas del papel y de la cola de secretaría. Montamos una aplicación en AWS con **dos microservicios**: **alta** (pedir matrícula y que secretaría la acepte o rechace) y **consulta** (ver el estado: pendiente, aceptada o rechazada). Cualquiera puede pedir matrícula y consultar **la suya** con su código; **el listado de todos y aceptar/rechazar es solo para secretaría**, protegido con **login en Amazon Cognito**: API Gateway solo deja pasar peticiones con un token válido.
 
 Juan hace de **Cloud & DevOps**. Si está Raúl, hace de **soporte**; si no, Juan hace los dos papeles. La infraestructura de los tres entornos ya está creada desde antes: en directo solo se despliegan cambios.
 
@@ -10,8 +10,8 @@ Juan hace de **Cloud & DevOps**. Si está Raúl, hace de **soporte**; si no, Jua
   - Repositorio en GitHub (pestaña **Actions**).
   - Web de pro (`web_url`) y la vista de secretaría (`secretaria_url`).
   - Panel de CloudWatch de dev y de pro.
-- La clave de secretaría de pro, copiada para pegarla en la vista de secretaría:
-  `aws ssm get-parameter --with-decryption --name /matriculas-pro/clave-secretaria --query Parameter.Value --output text`
+- La contraseña del usuario `secretaria` de pro, copiada para pegarla en el login:
+  `aws ssm get-parameter --with-decryption --name /matriculas-pro/secretaria/secretaria --query Parameter.Value --output text`
 - Datos limpios: `./scripts/reset-matriculas.sh pro` y `./scripts/reset-matriculas.sh dev`.
 - Unas matrículas de ejemplo en pro: `./scripts/simular-matriculas.sh <api_url_de_pro> 8`.
 - El móvil con sonido, para que se oiga el correo de la alarma.
@@ -22,9 +22,10 @@ Juan hace de **Cloud & DevOps**. Si está Raúl, hace de **soporte**; si no, Jua
 1. En la web de pro, pide una matrícula en directo (un nombre de alguien de clase). Sale **pendiente** y te da un **código**.
 2. Pulsa **"Ver todas las matrículas"** desde la vista de alumno: **Acceso denegado (401)**.
    > "Cualquiera puede pedir matrícula y ver la suya. Pero los nombres de todos los alumnos son datos personales: eso solo secretaría."
-3. Abre la vista de secretaría (`secretaria_url`). Primero una clave inventada: **403**. Luego la buena: aparece el listado.
+3. Pulsa **Acceso secretaría**. Primero una contraseña inventada: Cognito dice "Usuario o contraseña incorrectos". Luego la buena: aparece el listado.
+   > "Cognito nos da un token firmado que caduca en una hora. API Gateway comprueba la firma en cada petición: la web no decide nada, decide AWS."
 4. Acepta la matrícula. En la web del alumno pasa a **aceptada**.
-5. Enseña el panel de pro (peticiones por microservicio, sin errores) y, si quieres, los logs de `/aws/lambda/matriculas-pro-autorizador`: ahí sale el "Acceso DENEGADO".
+5. Enseña el panel de pro (peticiones por microservicio, sin errores) y, si quieres, el user pool `matriculas-pro-secretaria` en la consola de Cognito: ahí están los usuarios de secretaría.
 
 > "Esto es producción: lo que usa el centro. Ahora vamos a cambiar algo sin romperlo."
 
@@ -75,7 +76,7 @@ Qué pasó, cómo se detectó, cuánto duró, qué impacto tuvo (ninguno en pro)
 
 ## Bonus: el cuello de botella (si sobra tiempo)
 
-1. Antes de la charla, despliega pro con `api_rate_limit = 2` y `api_burst_limit = 5` en `infra/envs/pro.tfvars`.
+1. Antes de la charla, despliega pro con `api_rate_limit = 2` y `api_burst_limit = 5` en `infra/envs/pro/terraform.tfvars`.
 2. Lanza `./scripts/simular-matriculas.sh <api_url_de_pro> 40` desde dos terminales a la vez.
 3. Salen respuestas 429: la API frena el exceso antes de llegar a las Lambdas.
 4. En el panel se ve la línea "Rechazadas 4xx (límite)" y salta la alarma de límite.
