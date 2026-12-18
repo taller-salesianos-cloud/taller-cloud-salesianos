@@ -5,7 +5,7 @@ resource "aws_sns_topic" "alerts" {
 
 # AWS manda un correo de confirmación: hay que pulsar el enlace para recibir avisos
 resource "aws_sns_topic_subscription" "email" {
-  count     = var.alert_email == "" ? 0 : 1
+  count     = nonsensitive(var.alert_email != "") ? 1 : 0 # solo se revela si hay correo, no cuál
   topic_arn = aws_sns_topic.alerts.arn
   protocol  = "email"
   endpoint  = var.alert_email

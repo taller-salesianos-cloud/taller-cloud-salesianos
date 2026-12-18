@@ -106,7 +106,7 @@ Ficheros: `.github/workflows/deploy.yml` y `destroy.yml` deciden qué se hace y 
 
 ### 4. Correos de alarma
 
-1. El correo **no se guarda en Git** (el repositorio es público): va en la variable `ALERT_EMAIL` de GitHub. `entorno.sh` y `tf.sh` la leen de ahí, así que local y pipeline usan siempre el mismo correo. Si a mano no lo pones (`TF_VAR_alert_email`), un `apply` en local **borra la suscripción**.
+1. El correo **no se guarda en Git** (el repositorio es público): va en GitHub como **secret** `ALERT_EMAIL` (el pipeline lo usa y GitHub lo oculta en los logs públicos) y como **variable** `ALERT_EMAIL` (los secrets no se pueden leer desde fuera). `entorno.sh` y `tf.sh` leen la variable, así que local y pipeline usan siempre el mismo correo. Si a mano no lo pones (`TF_VAR_alert_email`), un `apply` en local **borra la suscripción**.
 2. Tras el primer despliegue, AWS manda un correo de confirmación por entorno: **hay que pulsar el enlace**, si no, no llegan las alarmas.
 
 ### 5. Terraform en local (mismo estado que el pipeline)

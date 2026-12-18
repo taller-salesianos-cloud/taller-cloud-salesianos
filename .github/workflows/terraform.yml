@@ -18,6 +18,8 @@ on:
         required: true
       AWS_ACCOUNT_PRO:
         required: true
+      ALERT_EMAIL:
+        required: false
     inputs:
       entorno:
         description: dev, pre o pro
@@ -35,7 +37,8 @@ permissions:
 env:
   TF_IN_AUTOMATION: "true"
   TF_VERSION: "~1.17"
-  TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }} # el correo no está en Git
+  # El correo no está en Git y va como secret: GitHub lo oculta en los logs públicos
+  TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
   # Cada entorno en SU cuenta de AWS. Los IDs están en los secrets
   # AWS_ACCOUNT_DEV/PRE/PRO de GitHub (no en el repo, y ocultos en los logs).
   # Terraform comprueba además que las credenciales son de esta cuenta.

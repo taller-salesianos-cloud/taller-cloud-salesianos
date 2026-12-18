@@ -59,6 +59,7 @@ variable "alert_email" {
   description = "Correo que recibe las alarmas de este entorno. Vacío = sin correo."
   type        = string
   default     = ""
+  sensitive   = true # dato personal: no sale en los planes ni en los logs
 }
 
 variable "api_rate_limit" {
