@@ -137,6 +137,7 @@ resource "aws_iam_role_policy" "github" {
           "cloudwatch:*",
           "sns:*",
           "cognito-idp:*",
+          "cloudfront:*",
         ]
         Resource = "*"
       },

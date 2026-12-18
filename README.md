@@ -10,11 +10,10 @@ Matrícula online para el centro, desplegada en AWS **como en una empresa de ver
 ## Arquitectura
 
 ```
-                                  ┌─► Lambda "alta"     (escribe) ─┐
-Navegador ──► S3 (web) ──► API Gateway                                ├─► DynamoDB
-                             │    └─► Lambda "consulta" (lee)     ─┘
-                             └─ rutas de secretaría: exigen token de Cognito (JWT)
-Secretaría ──► login en Cognito (usuario + contraseña) ──► token ──► API Gateway lo valida
+Navegador ──HTTPS──► CloudFront ──► S3 privado (la web)
+Navegador ──HTTPS──► API Gateway ─┬─► Lambda "alta"     (escribe) ─┬─► DynamoDB
+                                  └─► Lambda "consulta" (lee)     ─┘
+Secretaría ──► Cognito (usuario + contraseña) ──► token JWT ──► API Gateway lo comprueba
 CloudWatch (panel + una alarma por servicio) ──► SNS ──► correo de soporte
 ```
 
@@ -33,7 +32,7 @@ Todo es serverless: si nadie usa la app, no se paga. Se crea tres veces, una por
 | Carpeta | Qué es |
 |---|---|
 | `bootstrap/` | Se aplica **una vez** desde tu portátil: bucket del estado de Terraform y acceso de GitHub a AWS con OIDC. |
-| `infra/` | La aplicación en Terraform. Un fichero por pieza: `storage.tf`, `lambda.tf`, `api.tf`, `web.tf` y `monitoring.tf`. |
+| `infra/` | La aplicación en Terraform. Un fichero por pieza: `storage.tf`, `lambda.tf`, `api.tf`, `cognito.tf`, `web.tf` (S3 + CloudFront) y `monitoring.tf`. |
 | `infra/envs/` | `comun.tfvars` (lo que comparten los tres, como los ciclos) y una carpeta por entorno (`dev/`, `pre/`, `pro/`) con su `terraform.tfvars` y su `backend.hcl` (dónde se guarda su estado). |
 | `app/lambda/` | Los dos microservicios en Python: `alta.py` y `consulta.py`. |
 | `app/web/` | La web. El botón **Acceso secretaría** (o `?secretaria=1`) lleva al login y al listado con aceptar y rechazar. |
@@ -144,5 +143,5 @@ Desde tu portátil, para cada entorno:
 ## Notas
 
 - **Región:** `eu-west-1` (Irlanda), que está activa en todas las cuentas. `eu-south-2` (España) habría que activarla antes en la cuenta. Para cambiarla: `envs/*/terraform.tfvars`, `envs/*/backend.hcl`, el bootstrap y la variable `AWS_REGION` de GitHub.
-- **Web por HTTP:** S3 publica la web sin HTTPS. Para el taller sobra; en un proyecto real se pondría CloudFront delante.
+- **Web con HTTPS:** CloudFront delante de un bucket S3 privado (OAC). La API solo acepta llamadas del navegador desde ese dominio (CORS). Crear o borrar la distribución tarda unos minutos por entorno: no lo hagas en directo.
 - **Permisos del pipeline:** el rol de GitHub solo puede tocar los servicios de la aplicación y los roles `matriculas-*`. En una empresa se afinaría todavía más.
