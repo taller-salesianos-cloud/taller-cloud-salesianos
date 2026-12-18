@@ -22,3 +22,8 @@ output "table_name" {
   description = "Tabla de DynamoDB con las matrículas."
   value       = aws_dynamodb_table.matriculas.name
 }
+
+output "clave_secretaria_ssm" {
+  description = "Dónde está la clave de secretaría (cifrada en SSM). Para verla: aws ssm get-parameter --with-decryption --name <esto>"
+  value       = aws_ssm_parameter.clave_secretaria.name
+}

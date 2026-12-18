@@ -38,6 +38,13 @@
   .acc { background:var(--ok); color:#fff; padding:6px 10px; margin-right:6px; }
   .rej { background:var(--ko); color:#fff; padding:6px 10px; }
   .vacio { color:var(--body); padding:16px 0; }
+  .codigo { font: 700 20px/1 ui-monospace, monospace; letter-spacing:.06em; background:#fff; border:1px dashed var(--acc); border-radius:8px; padding:10px 12px; display:inline-block; margin-top:6px; }
+  .fila { display:flex; gap:8px; margin-top:6px; } .fila input { flex:1; }
+  .secundario { background:var(--ink); color:#fff; }
+  .denegado { margin-top:14px; padding:14px; border-radius:10px; background:#FBEAEA; color:var(--ko); font-weight:700; display:none; }
+  .mias { margin-top:10px; font-size:14px; }
+  .mias div { display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); }
+  .oculto { display:none !important; }
 </style>
 </head>
 <body>
@@ -48,6 +55,7 @@
   <span id="svc-consulta" class="svc"><b></b>Servicio de consulta</span>
 </header>
 <main>
+  <!-- ===== Vista de alumno ===== -->
   <section class="card" id="form-card">
     <h2>Solicitar matrícula</h2>
     <label for="nombre">Nombre y apellidos</label>
@@ -58,17 +66,40 @@
     <select id="curso"><option value="1">1.º</option><option value="2">2.º</option></select>
     <button class="primary" id="enviar">Solicitar matrícula</button>
     <p class="msg" id="msg" role="status"></p>
+    <div id="nuevo-codigo" class="oculto">Tu código para consultarla:<br><span class="codigo" id="codigo"></span></div>
   </section>
-  <section class="card">
-    <h2 id="lista-titulo">Estado de las matrículas</h2>
+
+  <section class="card" id="alumno-card">
+    <h2>Consultar mi matrícula</h2>
+    <label for="buscar">Código de matrícula</label>
+    <div class="fila"><input id="buscar" maxlength="12" autocomplete="off"><button class="secundario" id="consultar">Consultar</button></div>
+    <p class="msg" id="msg-consulta" role="status"></p>
+    <div class="mias" id="mias"></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
+    <h2>Listado de todos los alumnos</h2>
+    <p style="color:var(--body);font-size:14px;margin:0 0 12px">Solo secretaría. Prueba a entrar sin clave:</p>
+    <button class="secundario" id="probar-listado">Ver todas las matrículas</button>
+    <div class="denegado" id="denegado"></div>
+  </section>
+
+  <!-- ===== Vista de secretaría (?secretaria=1) ===== -->
+  <section class="card oculto" id="login-card">
+    <h2>Acceso de secretaría</h2>
+    <label for="clave">Clave de secretaría</label>
+    <div class="fila"><input id="clave" type="password" autocomplete="off"><button class="primary" style="width:auto;margin:0" id="entrar">Entrar</button></div>
+    <div class="denegado" id="denegado-sec"></div>
+  </section>
+
+  <section class="card oculto" id="lista-card">
+    <h2>Estado de las matrículas</h2>
     <div class="resumen">
       <div class="kpi">Pendientes<span id="n-pendiente">–</span></div>
       <div class="kpi">Aceptadas<span id="n-aceptada">–</span></div>
       <div class="kpi">Rechazadas<span id="n-rechazada">–</span></div>
     </div>
     <table>
-      <thead><tr><th>Alumno</th><th>Ciclo</th><th>Curso</th><th>Estado</th><th id="th-acc"></th></tr></thead>
-      <tbody id="filas"><tr><td colspan="5" class="vacio">Cargando…</td></tr></tbody>
+      <thead><tr><th>Alumno</th><th>Ciclo</th><th>Curso</th><th>Estado</th><th>Acción</th></tr></thead>
+      <tbody id="filas"></tbody>
     </table>
   </section>
 </main>
@@ -76,125 +107,171 @@
   const cfg = window.MATRICULAS || {};
   const api = cfg.apiUrl;
   const secretaria = new URLSearchParams(location.search).has("secretaria");
+  const $ = id => document.getElementById(id);
 
-  const envEl = document.getElementById("env");
+  // Almacenamiento del navegador: puede no estar disponible, así que siempre con try/catch
+  const guardar = (k, v, ses) => { try { (ses ? sessionStorage : localStorage).setItem(k, v); } catch (e) {} };
+  const leer = (k, ses) => { try { return (ses ? sessionStorage : localStorage).getItem(k); } catch (e) { return null; } };
+
+  const envEl = $("env");
   envEl.textContent = (cfg.environment || "?").toUpperCase();
   envEl.classList.add(cfg.environment || "dev");
-  if (secretaria) {
-    document.getElementById("titulo").textContent = "Secretaría · Matrículas";
-    document.getElementById("form-card").style.display = "none";
-    document.querySelector("main").style.gridTemplateColumns = "1fr";
-    document.getElementById("th-acc").textContent = "Acción";
-  }
 
   function estadoServicio(id, ok) {
-    const el = document.getElementById(id);
-    el.classList.remove("ok", "ko");
-    el.classList.add(ok ? "ok" : "ko");
+    const el = $(id); el.classList.remove("ok", "ko"); el.classList.add(ok ? "ok" : "ko");
   }
-
   function celda(texto) { const td = document.createElement("td"); td.textContent = texto; return td; }
-
-  let ciclosPintados = "";
-  function pintar(data) {
-    if (data.ciclos.join("|") !== ciclosPintados) {
-      const sel = document.getElementById("ciclo");
-      sel.innerHTML = "";
-      data.ciclos.forEach(c => { const o = document.createElement("option"); o.value = o.textContent = c; sel.appendChild(o); });
-      ciclosPintados = data.ciclos.join("|");
-    }
-    for (const e of ["pendiente", "aceptada", "rechazada"]) {
-      document.getElementById("n-" + e).textContent = data.resumen[e] || 0;
-    }
-    const filas = document.getElementById("filas");
-    filas.innerHTML = "";
-    if (!data.matriculas.length) {
-      const tr = document.createElement("tr");
-      const td = celda("Todavía no hay matrículas."); td.colSpan = 5; td.className = "vacio";
-      tr.appendChild(td); filas.appendChild(tr);
-      return;
-    }
-    data.matriculas.forEach(m => {
-      const tr = document.createElement("tr");
-      tr.append(celda(m.nombre), celda(m.ciclo), celda(m.curso + ".º"));
-      const td = document.createElement("td");
-      const badge = document.createElement("span");
-      badge.className = "estado " + m.estado; badge.textContent = m.estado;
-      td.appendChild(badge); tr.appendChild(td);
-      const accion = document.createElement("td");
-      if (secretaria && m.estado === "pendiente") {
-        const a = document.createElement("button"); a.className = "acc"; a.textContent = "Aceptar";
-        a.onclick = () => cambiar(m.id, "aceptada");
-        const r = document.createElement("button"); r.className = "rej"; r.textContent = "Rechazar";
-        r.onclick = () => cambiar(m.id, "rechazada");
-        accion.append(a, r);
-      }
-      tr.appendChild(accion);
-      filas.appendChild(tr);
-    });
+  function insignia(estado) { const s = document.createElement("span"); s.className = "estado " + estado; s.textContent = estado; return s; }
+  function mostrarDenegado(el, status) {
+    el.style.display = "block";
+    el.textContent = status === 401
+      ? "Acceso denegado (401): no has enviado ninguna clave. API Gateway te ha parado antes de llegar a los datos."
+      : "Acceso denegado (403): la clave no es válida. El authorizer no te deja pasar.";
   }
 
-  async function cargar() {
+  // ---------- Servicio de consulta (público): ciclos ----------
+  async function cargarCiclos() {
     try {
-      const r = await fetch(api + "/matriculas");
+      const r = await fetch(api + "/ciclos");
       if (!r.ok) throw new Error(r.status);
-      pintar(await r.json());
+      const data = await r.json();
+      const sel = $("ciclo");
+      if (sel.options.length !== data.ciclos.length) {
+        sel.innerHTML = "";
+        data.ciclos.forEach(c => { const o = document.createElement("option"); o.value = o.textContent = c; sel.appendChild(o); });
+      }
       estadoServicio("svc-consulta", true);
-    } catch (e) {
-      estadoServicio("svc-consulta", false);
-    }
+    } catch (e) { estadoServicio("svc-consulta", false); }
   }
 
-  const msg = document.getElementById("msg");
+  // ---------- Alumno: pedir matrícula (servicio de alta) ----------
+  const msg = $("msg");
   async function enviar() {
-    const boton = document.getElementById("enviar");
-    boton.disabled = true;
+    const boton = $("enviar"); boton.disabled = true;
     try {
       const r = await fetch(api + "/matriculas", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          nombre: document.getElementById("nombre").value,
-          ciclo: document.getElementById("ciclo").value,
-          curso: Number(document.getElementById("curso").value)
-        })
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ nombre: $("nombre").value, ciclo: $("ciclo").value, curso: Number($("curso").value) })
       });
       const data = await r.json().catch(() => ({}));
       if (r.status >= 500 || r.status === 429) throw new Error(r.status);
       estadoServicio("svc-alta", true);
       if (!r.ok) { msg.textContent = data.error || ("Error " + r.status); msg.className = "msg ko"; return; }
-      msg.textContent = "Matrícula enviada. Estado: pendiente.";
-      msg.className = "msg ok";
-      document.getElementById("nombre").value = "";
-      cargar();
+      msg.textContent = "Matrícula enviada. Estado: pendiente."; msg.className = "msg ok";
+      $("codigo").textContent = data.id; $("nuevo-codigo").classList.remove("oculto");
+      $("nombre").value = "";
+      const mias = JSON.parse(leer("mias") || "[]"); mias.unshift(data.id); guardar("mias", JSON.stringify(mias.slice(0, 5)));
+      pintarMias();
     } catch (e) {
       estadoServicio("svc-alta", false);
       msg.textContent = "El servicio de alta no responde (" + e.message + "). Soporte ya está avisado.";
       msg.className = "msg ko";
-    } finally {
-      boton.disabled = false;
+    } finally { boton.disabled = false; }
+  }
+
+  // ---------- Alumno: consultar la suya (servicio de consulta) ----------
+  async function verUna(id) {
+    const r = await fetch(api + "/matriculas/" + encodeURIComponent(id));
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  }
+  async function consultar() {
+    const m = $("msg-consulta"), id = $("buscar").value.trim();
+    if (!id) return;
+    try {
+      const data = await verUna(id);
+      estadoServicio("svc-consulta", true);
+      if (!data) { m.textContent = "No hay ninguna matrícula con ese código."; m.className = "msg ko"; return; }
+      m.textContent = data.nombre + " · " + data.ciclo + " " + data.curso + ".º → " + data.estado;
+      m.className = "msg ok";
+    } catch (e) { estadoServicio("svc-consulta", false); m.textContent = "El servicio de consulta no responde."; m.className = "msg ko"; }
+  }
+  async function pintarMias() {
+    const ids = JSON.parse(leer("mias") || "[]"), cont = $("mias");
+    cont.innerHTML = "";
+    for (const id of ids) {
+      try {
+        const data = await verUna(id);
+        if (!data) continue;
+        const fila = document.createElement("div");
+        const t = document.createElement("span"); t.textContent = data.nombre + " · " + data.ciclo + " (" + id + ")";
+        fila.append(t, insignia(data.estado)); cont.appendChild(fila);
+      } catch (e) { estadoServicio("svc-consulta", false); }
     }
   }
 
+  // ---------- Demo: intentar ver el listado sin ser secretaría ----------
+  async function probarListado() {
+    const el = $("denegado");
+    const r = await fetch(api + "/matriculas").catch(() => null);
+    if (!r) { el.style.display = "block"; el.textContent = "La API no responde."; return; }
+    if (r.status === 401 || r.status === 403) { mostrarDenegado(el, r.status); return; }
+    el.style.display = "block"; el.textContent = "Respuesta " + r.status + ": esto no debería pasar.";
+  }
+
+  // ---------- Secretaría: listado completo y aceptar/rechazar ----------
+  const clave = () => leer("clave", true) || "";
+  async function cargarListado() {
+    if (!clave()) return;
+    try {
+      const r = await fetch(api + "/matriculas", { headers: { authorization: clave() } });
+      if (r.status === 401 || r.status === 403) {
+        $("lista-card").classList.add("oculto"); $("login-card").classList.remove("oculto");
+        mostrarDenegado($("denegado-sec"), r.status); return;
+      }
+      if (!r.ok) throw new Error(r.status);
+      const data = await r.json();
+      estadoServicio("svc-consulta", true);
+      $("login-card").classList.add("oculto"); $("lista-card").classList.remove("oculto");
+      for (const e of ["pendiente", "aceptada", "rechazada"]) $("n-" + e).textContent = data.resumen[e] || 0;
+      const filas = $("filas"); filas.innerHTML = "";
+      if (!data.matriculas.length) {
+        const tr = document.createElement("tr"), td = celda("Todavía no hay matrículas.");
+        td.colSpan = 5; td.className = "vacio"; tr.appendChild(td); filas.appendChild(tr); return;
+      }
+      data.matriculas.forEach(m => {
+        const tr = document.createElement("tr");
+        tr.append(celda(m.nombre), celda(m.ciclo), celda(m.curso + ".º"));
+        const td = document.createElement("td"); td.appendChild(insignia(m.estado)); tr.appendChild(td);
+        const accion = document.createElement("td");
+        if (m.estado === "pendiente") {
+          const a = document.createElement("button"); a.className = "acc"; a.textContent = "Aceptar"; a.onclick = () => cambiar(m.id, "aceptada");
+          const x = document.createElement("button"); x.className = "rej"; x.textContent = "Rechazar"; x.onclick = () => cambiar(m.id, "rechazada");
+          accion.append(a, x);
+        }
+        tr.appendChild(accion); filas.appendChild(tr);
+      });
+    } catch (e) { estadoServicio("svc-consulta", false); }
+  }
   async function cambiar(id, estado) {
     try {
       const r = await fetch(api + "/matriculas/" + encodeURIComponent(id), {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
+        method: "PATCH", headers: { "content-type": "application/json", authorization: clave() },
         body: JSON.stringify({ estado })
       });
       if (!r.ok) throw new Error(r.status);
-      estadoServicio("svc-alta", true);
-      cargar();
-    } catch (e) {
-      estadoServicio("svc-alta", false);
-      alert("No se pudo cambiar el estado (" + e.message + ")");
-    }
+      estadoServicio("svc-alta", true); cargarListado();
+    } catch (e) { estadoServicio("svc-alta", false); alert("No se pudo cambiar el estado (" + e.message + ")"); }
   }
 
-  document.getElementById("enviar").onclick = enviar;
-  cargar();
-  setInterval(cargar, 4000);
+  // ---------- Arranque ----------
+  cargarCiclos();
+  if (secretaria) {
+    $("titulo").textContent = "Secretaría · Matrículas";
+    $("form-card").classList.add("oculto"); $("alumno-card").classList.add("oculto");
+    document.querySelector("main").style.gridTemplateColumns = "1fr";
+    $("login-card").classList.remove("oculto");
+    $("entrar").onclick = () => { guardar("clave", $("clave").value, true); $("denegado-sec").style.display = "none"; cargarListado(); };
+    cargarListado();
+    setInterval(cargarListado, 4000);
+  } else {
+    $("enviar").onclick = enviar;
+    $("consultar").onclick = consultar;
+    $("probar-listado").onclick = probarListado;
+    pintarMias();
+    setInterval(() => { cargarCiclos(); pintarMias(); }, 6000);
+  }
 </script>
 </body>
 </html>

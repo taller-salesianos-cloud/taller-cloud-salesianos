@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Prueba automática tras cada despliegue: prueba los DOS microservicios.
-#   1. Consulta: GET  /matriculas  tiene que responder 200
-#   2. Alta:     POST /matriculas  con una matrícula de prueba tiene que responder 201
+# Prueba automática tras cada despliegue:
+#   1. Consulta:   GET  /ciclos               tiene que responder 200
+#   2. Alta:       POST /matriculas           con una matrícula de prueba -> 201
+#   3. Consulta:   GET  /matriculas/{id}      la matrícula recién creada -> 200
+#   4. Seguridad:  GET  /matriculas sin clave tiene que responder 401 (solo secretaría)
 # Si algo falla, el job falla y el pipeline NO pasa al siguiente entorno.
 # Uso: ./scripts/prueba-despliegue.sh <api_url>
 set -euo pipefail
@@ -28,7 +30,10 @@ probar() {
   return 1
 }
 
-probar "consulta" 200 "$API_URL/matriculas"
+probar "consulta" 200 "$API_URL/ciclos"
 probar "alta" 201 -X POST "$API_URL/matriculas" \
   -H "content-type: application/json" \
   -d '{"nombre":"Prueba del pipeline","ciclo":"ASIR","curso":1,"prueba":true}'
+ID=$(python3 -c 'import json; print(json.load(open("/tmp/respuesta.json"))["id"])')
+probar "consulta de una matrícula" 200 "$API_URL/matriculas/$ID"
+probar "control de acceso de secretaría" 401 "$API_URL/matriculas"

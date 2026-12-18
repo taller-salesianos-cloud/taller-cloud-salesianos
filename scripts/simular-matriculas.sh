@@ -8,7 +8,7 @@ TOTAL="${2:-15}"
 NOMBRES=("Lucía Martín" "Hugo García" "Sara López" "Daniel Pérez" "Paula Sánchez" "Álvaro Gómez"
          "Marta Ruiz" "Pablo Díaz" "Elena Moreno" "Adrián Muñoz" "Carmen Romero" "Diego Alonso")
 # Lee los ciclos actuales de la propia API (servicio de consulta)
-mapfile -t CICLOS < <(curl -s "$API_URL/matriculas" | python3 -c 'import json,sys; [print(c) for c in json.load(sys.stdin)["ciclos"]]')
+mapfile -t CICLOS < <(curl -s "$API_URL/ciclos" | python3 -c 'import json,sys; [print(c) for c in json.load(sys.stdin)["ciclos"]]')
 if [ "${#CICLOS[@]}" -eq 0 ]; then echo "No se han podido leer los ciclos de $API_URL"; exit 1; fi
 OK=0; FALLOS=0
 

@@ -29,10 +29,27 @@ resource "aws_cloudwatch_metric_alarm" "errors" {
   ok_actions          = [aws_sns_topic.alerts.arn]
 }
 
+# ---------- Alarma: el authorizer falla (secretaría no podría entrar) ----------
+resource "aws_cloudwatch_metric_alarm" "autorizador" {
+  alarm_name          = "${local.name}-autorizador-errores"
+  alarm_description   = "El authorizer de secretaría (${var.environment}) está fallando: revisa sus logs en CloudWatch."
+  namespace           = "AWS/Lambda"
+  metric_name         = "Errors"
+  dimensions          = { FunctionName = aws_lambda_function.autorizador.function_name }
+  statistic           = "Sum"
+  period              = 60
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
+}
+
 # ---------- Alarma: la API rechaza peticiones (límite superado) ----------
 resource "aws_cloudwatch_metric_alarm" "api_4xx" {
   alarm_name          = "${local.name}-limite-api"
-  alarm_description   = "La API de matrículas (${var.environment}) devuelve muchos 4xx: probablemente se ha superado el límite de peticiones."
+  alarm_description   = "La API de matrículas (${var.environment}) devuelve muchos 4xx: límite de peticiones superado o muchos accesos denegados."
   namespace           = "AWS/ApiGateway"
   metric_name         = "4xx"
   dimensions          = { ApiId = aws_apigatewayv2_api.this.id, Stage = "$default" }
@@ -89,7 +106,7 @@ resource "aws_cloudwatch_dashboard" "this" {
           metrics = [
             ["AWS/Lambda", "Errors", "FunctionName", local.fn_alta, { label = "Errores alta" }],
             ["AWS/Lambda", "Errors", "FunctionName", local.fn_consulta, { label = "Errores consulta" }],
-            ["AWS/ApiGateway", "4xx", "ApiId", local.api_id, "Stage", "$default", { label = "Rechazadas 4xx (límite)" }],
+            ["AWS/ApiGateway", "4xx", "ApiId", local.api_id, "Stage", "$default", { label = "Rechazadas 4xx (límite o sin permiso)" }],
           ]
         }
       },
@@ -113,7 +130,7 @@ resource "aws_cloudwatch_dashboard" "this" {
           title = "Estado de las alarmas"
           alarms = concat(
             [for a in aws_cloudwatch_metric_alarm.errors : a.arn],
-            [aws_cloudwatch_metric_alarm.api_4xx.arn],
+            [aws_cloudwatch_metric_alarm.autorizador.arn, aws_cloudwatch_metric_alarm.api_4xx.arn],
           )
         }
       },

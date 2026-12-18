@@ -146,6 +146,26 @@ resource "aws_iam_role_policy" "github" {
         ]
         Resource = "arn:aws:iam::${local.account_id}:role/matriculas-*"
       },
+      {
+        Sid    = "SoloClavesDeMatriculas"
+        Effect = "Allow"
+        Action = [
+          "ssm:PutParameter",
+          "ssm:GetParameter",
+          "ssm:GetParameters",
+          "ssm:DeleteParameter",
+          "ssm:AddTagsToResource",
+          "ssm:RemoveTagsFromResource",
+          "ssm:ListTagsForResource",
+        ]
+        Resource = "arn:aws:ssm:*:${local.account_id}:parameter/matriculas-*"
+      },
+      {
+        Sid      = "ListarParametros"
+        Effect   = "Allow"
+        Action   = ["ssm:DescribeParameters"]
+        Resource = "*"
+      },
     ]
   })
 }

@@ -4,6 +4,7 @@ Rutas:
   POST  /matriculas        -> crea una matrícula en estado "pendiente"
                               cuerpo: {"nombre": "Ana López", "ciclo": "ASIR", "curso": 1}
   PATCH /matriculas/{id}   -> secretaría la acepta o la rechaza
+                              (protegida por el authorizer en API Gateway)
                               cuerpo: {"estado": "aceptada"} o {"estado": "rechazada"}
 
 Es un servicio independiente del de consulta: si este falla,

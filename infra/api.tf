@@ -7,7 +7,7 @@ resource "aws_apigatewayv2_api" "this" {
   cors_configuration {
     allow_origins = ["*"]
     allow_methods = ["GET", "POST", "PATCH", "OPTIONS"]
-    allow_headers = ["content-type"]
+    allow_headers = ["content-type", "authorization"]
   }
 }
 
@@ -20,11 +20,13 @@ resource "aws_apigatewayv2_integration" "service" {
 }
 
 locals {
+  # Cada ruta: a qué microservicio va y si es solo para secretaría
   routes = {
-    "POST /matriculas"       = "alta"
-    "PATCH /matriculas/{id}" = "alta"
-    "GET /matriculas"        = "consulta"
-    "GET /matriculas/{id}"   = "consulta"
+    "GET /ciclos"            = { service = "consulta", secretaria = false } # oferta de ciclos
+    "POST /matriculas"       = { service = "alta", secretaria = false }     # cualquiera pide matrícula
+    "GET /matriculas/{id}"   = { service = "consulta", secretaria = false } # el alumno ve la suya, con su código
+    "GET /matriculas"        = { service = "consulta", secretaria = true }  # listado de todos: solo secretaría
+    "PATCH /matriculas/{id}" = { service = "alta", secretaria = true }      # aceptar o rechazar: solo secretaría
   }
 }
 
@@ -32,7 +34,11 @@ resource "aws_apigatewayv2_route" "this" {
   for_each  = local.routes
   api_id    = aws_apigatewayv2_api.this.id
   route_key = each.key
-  target    = "integrations/${aws_apigatewayv2_integration.service[each.value].id}"
+  target    = "integrations/${aws_apigatewayv2_integration.service[each.value.service].id}"
+
+  # Las rutas de secretaría pasan antes por el authorizer
+  authorization_type = each.value.secretaria ? "CUSTOM" : "NONE"
+  authorizer_id      = each.value.secretaria ? aws_apigatewayv2_authorizer.secretaria.id : null
 }
 
 resource "aws_apigatewayv2_stage" "default" {

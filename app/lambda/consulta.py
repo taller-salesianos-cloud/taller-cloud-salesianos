@@ -1,8 +1,12 @@
 """Microservicio de CONSULTA de matrículas (solo lectura).
 
 Rutas:
-  GET /matriculas        -> listado de matrículas y resumen por estado
-  GET /matriculas/{id}   -> una matrícula concreta
+  GET /ciclos            -> ciclos en los que se puede pedir matrícula (público)
+  GET /matriculas/{id}   -> una matrícula concreta: el alumno consulta la suya
+                            con el código que recibió al pedirla (público)
+  GET /matriculas        -> listado de todos y resumen por estado.
+                            SOLO SECRETARÍA: API Gateway lo protege con el
+                            authorizer antes de llegar aquí.
 
 Solo tiene permiso para LEER la tabla: aunque alguien lo engañe,
 no puede crear ni modificar matrículas.
@@ -69,6 +73,8 @@ def _ver(matricula_id):
 
 def lambda_handler(event, context):
     route = event.get("routeKey", "")
+    if route == "GET /ciclos":
+        return _response(200, {"entorno": ENVIRONMENT, "ciclos": CICLOS})
     if route == "GET /matriculas":
         return _listar()
     if route == "GET /matriculas/{id}":

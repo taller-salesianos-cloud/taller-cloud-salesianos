@@ -12,9 +12,18 @@ Matrícula online para el centro, desplegada en AWS **como en una empresa de ver
 ```
                                   ┌─► Lambda "alta"     (escribe) ─┐
 Navegador ──► S3 (web) ──► API Gateway                                ├─► DynamoDB
-                                  └─► Lambda "consulta" (lee)     ─┘
+                             │    └─► Lambda "consulta" (lee)     ─┘
+                             └─ rutas de secretaría ─► Lambda "autorizador" ─► clave en SSM
 CloudWatch (panel + una alarma por servicio) ──► SNS ──► correo de soporte
 ```
+
+| Ruta | Quién | Servicio |
+|---|---|---|
+| `GET /ciclos` | Cualquiera | consulta |
+| `POST /matriculas` | Cualquiera | alta |
+| `GET /matriculas/{id}` | Cualquiera con su código | consulta |
+| `GET /matriculas` | **Solo secretaría** (authorizer) | consulta |
+| `PATCH /matriculas/{id}` | **Solo secretaría** (authorizer) | alta |
 
 Todo es serverless: si nadie usa la app, no se paga. Se crea tres veces, una por entorno, con el mismo código.
 
@@ -25,8 +34,8 @@ Todo es serverless: si nadie usa la app, no se paga. Se crea tres veces, una por
 | `bootstrap/` | Se aplica **una vez** desde tu portátil: bucket del estado de Terraform y acceso de GitHub a AWS con OIDC. |
 | `infra/` | La aplicación en Terraform. Un fichero por pieza: `storage.tf`, `lambda.tf`, `api.tf`, `web.tf` y `monitoring.tf`. |
 | `infra/envs/` | Lo que cambia entre entornos: `comun.tfvars` (ciclos ofertados), `dev`/`pre`/`pro.tfvars` y dónde se guarda el estado de cada uno. |
-| `app/lambda/` | Los dos microservicios en Python: `alta.py` y `consulta.py`. |
-| `app/web/` | La web. Con `?secretaria=1` aparecen los botones de aceptar y rechazar. |
+| `app/lambda/` | Los dos microservicios en Python (`alta.py` y `consulta.py`) y el authorizer de secretaría (`autorizador.py`). |
+| `app/web/` | La web. Con `?secretaria=1` pide la clave de secretaría y muestra el listado con aceptar y rechazar. |
 | `.github/workflows/deploy.yml` | El pipeline: plan en cada Pull Request; dev, pre y pro al hacer merge. |
 | `scripts/` | Prueba tras el despliegue, simulador de matrículas y borrado de matrículas. |
 | `docs/guion.md` | El guion del taller, paso a paso. |
@@ -68,7 +77,9 @@ Apunta las tres salidas: `aws_role_arn`, `tf_state_bucket` y `aws_region`.
 
 0. Antes del primer push, ejecuta `terraform fmt -recursive` en `infra/` y `bootstrap/` para dejar el formato como lo espera Terraform.
 1. Haz push a `main`. El pipeline crea dev y pre; en pro, aprueba el despliegue.
-2. En el log de cada job tienes las salidas: `web_url`, `secretaria_url`, `api_url` y `dashboard_url`.
+2. En el log de cada job tienes las salidas: `web_url`, `secretaria_url`, `api_url`, `dashboard_url` y `clave_secretaria_ssm`.
+   - La clave de secretaría la genera Terraform y está cifrada en SSM, nunca en Git. Para verla:
+     `aws ssm get-parameter --with-decryption --name /matriculas-pro/clave-secretaria --query Parameter.Value --output text`
 3. Pide y acepta una matrícula y **ensaya el incidente entero** (`docs/guion.md`).
 4. Graba un vídeo del ensayo como plan B.
 5. Deja los datos limpios: `./scripts/reset-matriculas.sh pro`.
