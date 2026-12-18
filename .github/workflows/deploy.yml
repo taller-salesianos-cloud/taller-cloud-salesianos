@@ -38,6 +38,7 @@ jobs:
         entorno: [dev, pre, pro]
     name: plan ${{ matrix.entorno }}
     uses: ./.github/workflows/terraform.yml
+    secrets: inherit
     with:
       entorno: ${{ matrix.entorno }}
 
@@ -74,6 +75,7 @@ jobs:
     needs: destino
     if: needs.destino.outputs.dev == 'true'
     uses: ./.github/workflows/terraform.yml
+    secrets: inherit
     with:
       entorno: dev
       accion: apply
@@ -83,6 +85,7 @@ jobs:
     needs: [destino, dev]
     if: ${{ !cancelled() && !failure() && needs.destino.outputs.pre == 'true' }}
     uses: ./.github/workflows/terraform.yml
+    secrets: inherit
     with:
       entorno: pre
       accion: apply
@@ -93,6 +96,7 @@ jobs:
     needs: [destino, pre]
     if: ${{ !cancelled() && !failure() && needs.destino.outputs.pro == 'true' }}
     uses: ./.github/workflows/terraform.yml
+    secrets: inherit
     with:
       entorno: pro
       accion: apply

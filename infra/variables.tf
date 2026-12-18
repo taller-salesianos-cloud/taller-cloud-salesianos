@@ -8,6 +8,12 @@ variable "environment" {
   }
 }
 
+variable "aws_account_id" {
+  description = "Cuenta de AWS de este entorno. Si las credenciales son de otra, Terraform se niega a seguir. Vacío = sin comprobar."
+  type        = string
+  default     = ""
+}
+
 variable "aws_region" {
   description = "Región de AWS. Por defecto, Irlanda."
   type        = string

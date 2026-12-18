@@ -24,6 +24,10 @@ terraform {
 provider "aws" {
   region = var.aws_region
 
+  # Cada entorno vive en su cuenta: con credenciales de otra cuenta, Terraform
+  # para antes de tocar nada (el pipeline y scripts/tf.sh siempre lo pasan)
+  allowed_account_ids = var.aws_account_id == "" ? null : [var.aws_account_id]
+
   # Etiquetas que llevan todos los recursos: así se sabe de un vistazo
   # a qué proyecto y entorno pertenece cada cosa en la consola de AWS.
   default_tags {

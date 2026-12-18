@@ -41,6 +41,7 @@ jobs:
     needs: confirmar
     name: destroy ${{ inputs.entorno }}
     uses: ./.github/workflows/terraform.yml
+    secrets: inherit
     with:
       entorno: ${{ inputs.entorno }}
       accion: destroy

@@ -17,12 +17,17 @@ shift 2
 
 case "$ENTORNO" in dev|pre|pro) ;; *) echo "Entorno no válido: $ENTORNO"; exit 1 ;; esac
 
-CUENTA=$(aws sts get-caller-identity --query Account --output text)
-BUCKET="${TF_STATE_BUCKET:-matriculas-tfstate-$CUENTA}"
+# Cada entorno en su cuenta. Se ignora el AWS_PROFILE exportado a propósito:
+# así es imposible desplegar un entorno en la cuenta de otro.
+case "$ENTORNO" in dev) PERFIL=jag-dev ;; pre) PERFIL=jag-pre ;; pro) PERFIL=jag-prod ;; esac
+export AWS_PROFILE="$PERFIL"
+CUENTA=$(aws configure get sso_account_id --profile "$PERFIL")
+export TF_VAR_aws_account_id="$CUENTA" # Terraform comprueba que las credenciales son de esta cuenta
+BUCKET="matriculas-tfstate-$CUENTA"
 
 cd "$(dirname "$0")/../infra"
 
-echo ">> Entorno: $ENTORNO · cuenta: $CUENTA · estado: s3://$BUCKET"
+echo ">> Entorno: $ENTORNO · perfil: $PERFIL · cuenta: $CUENTA"
 terraform init -input=false -reconfigure \
   -backend-config="envs/$ENTORNO/backend.hcl" \
   -backend-config="bucket=$BUCKET" >/dev/null

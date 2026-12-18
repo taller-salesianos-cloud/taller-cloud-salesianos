@@ -1,9 +1,19 @@
 # ------------------------------------------------------------------
-# BOOTSTRAP: se aplica UNA sola vez, desde tu portátil.
-# Crea lo que el pipeline necesita para funcionar:
-#   1. Un bucket S3 donde Terraform guarda el estado de dev, pre y pro.
+# BOOTSTRAP: se aplica UNA vez EN CADA CUENTA, desde tu portátil:
+#   ./scripts/bootstrap.sh dev   (cuenta jag-dev)
+#   ./scripts/bootstrap.sh pre   (cuenta jag-pre)
+#   ./scripts/bootstrap.sh pro   (cuenta jag-prod)
+#
+# Cada entorno vive en su propia cuenta de AWS. En cada una crea:
+#   1. El bucket S3 donde Terraform guarda el estado de ESE entorno.
 #   2. La conexión OIDC entre GitHub y AWS (sin claves guardadas).
-#   3. El rol de IAM que usa GitHub Actions para desplegar.
+#   3. Dos roles para GitHub Actions:
+#      - github-matriculas-plan:  solo LECTURA. Para los planes (también en PRs).
+#      - github-matriculas-apply: despliega. SOLO lo puede usar el job del
+#        environment de GitHub de este entorno (en pro, el que se aprueba).
+#
+# El estado de este bootstrap es local, un workspace por cuenta
+# (terraform.tfstate.d/<entorno>/). No se sube a Git.
 # ------------------------------------------------------------------
 
 terraform {
@@ -20,12 +30,31 @@ terraform {
 provider "aws" {
   region = var.aws_region
 
+  # Si las credenciales son de otra cuenta, Terraform se niega a seguir
+  allowed_account_ids = [var.aws_account_id]
+
   default_tags {
     tags = {
       Proyecto      = "matriculas-salesianos"
+      Entorno       = var.entorno
       GestionadoPor = "terraform"
     }
   }
+}
+
+variable "entorno" {
+  description = "Entorno de esta cuenta: dev, pre o pro."
+  type        = string
+
+  validation {
+    condition     = contains(["dev", "pre", "pro"], var.entorno)
+    error_message = "El entorno tiene que ser dev, pre o pro."
+  }
+}
+
+variable "aws_account_id" {
+  description = "Cuenta de AWS de este entorno. Terraform comprueba que las credenciales son de esta cuenta."
+  type        = string
 }
 
 variable "aws_region" {
@@ -45,15 +74,17 @@ variable "github_sub_inmutable" {
 }
 
 variable "github_repo" {
-  description = "Repositorio de GitHub con formato usuario/repo."
+  description = "Repositorio de GitHub con formato organización/repo."
   type        = string
   default     = "taller-salesianos-cloud/taller-cloud-salesianos"
 }
 
-data "aws_caller_identity" "current" {}
-
 locals {
-  account_id = data.aws_caller_identity.current.account_id
+  account_id = var.aws_account_id
+
+  # Formato clásico (org/repo) y formato con IDs inmutables (org@id/repo@id).
+  # Con los IDs, si alguien borra el repo y crea otro con el mismo nombre, no hereda el acceso.
+  prefijos_github = ["repo:${var.github_repo}", var.github_sub_inmutable]
 }
 
 # ---------- 1. Bucket del estado de Terraform ----------
@@ -92,11 +123,12 @@ resource "aws_iam_openid_connect_provider" "github" {
   thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1", "1c58a3a8518e8759bf075b76b750d4f2df264fcd"]
 }
 
-# ---------- 3. Rol que asume GitHub Actions ----------
-resource "aws_iam_role" "github" {
-  name = "matriculas-github-actions"
+# ---------- 3a. Rol de PLAN: solo lectura ----------
+# Lo puede usar cualquier workflow del repo (también las Pull Requests):
+# como solo lee, una rama no puede cambiar nada en AWS.
+resource "aws_iam_role" "plan" {
+  name = "github-matriculas-plan"
 
-  # Solo los workflows de ESTE repositorio pueden usar el rol
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -105,22 +137,60 @@ resource "aws_iam_role" "github" {
       Action    = "sts:AssumeRoleWithWebIdentity"
       Condition = {
         StringEquals = { "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com" }
-        # Formato clásico (org/repo) y formato con IDs inmutables (org@id/repo@id).
-        # Con los IDs, si alguien borra el repo y crea otro con el mismo nombre, no hereda el acceso.
-        StringLike = { "token.actions.githubusercontent.com:sub" = [
-          "repo:${var.github_repo}:*",
-          "${var.github_sub_inmutable}:*",
-        ] }
+        StringLike   = { "token.actions.githubusercontent.com:sub" = [for p in local.prefijos_github : "${p}:*"] }
       }
     }]
   })
 }
 
-# Permisos del pipeline: solo los servicios que usa la aplicación de matrículas.
-# En una empresa se afinarían todavía más, recurso a recurso.
-resource "aws_iam_role_policy" "github" {
+resource "aws_iam_role_policy_attachment" "plan_lectura" {
+  role       = aws_iam_role.plan.name
+  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
+}
+
+# Lecturas que Terraform necesita y que ReadOnlyAccess no incluye
+resource "aws_iam_role_policy" "plan_extra" {
+  name = "lecturas-terraform"
+  role = aws_iam_role.plan.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["cognito-idp:AdminGetUser", "cognito-idp:AdminListGroupsForUser"]
+      Resource = "*"
+    }]
+  })
+}
+
+# ---------- 3b. Rol de APPLY: despliega ----------
+# SOLO el job que corre en el environment de GitHub de ESTE entorno puede usarlo.
+# En pro, ese job no arranca hasta que alguien lo aprueba: sin aprobación,
+# no hay credenciales para tocar producción.
+resource "aws_iam_role" "apply" {
+  name = "github-matriculas-apply"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Federated = aws_iam_openid_connect_provider.github.arn }
+      Action    = "sts:AssumeRoleWithWebIdentity"
+      Condition = {
+        StringEquals = { "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com" }
+        StringLike   = { "token.actions.githubusercontent.com:sub" = [for p in local.prefijos_github : "${p}:environment:${var.entorno}"] }
+      }
+    }]
+  })
+}
+
+# Permisos del despliegue: solo los servicios que usa la aplicación de matrículas.
+# Los roles que puede tocar son los matriculas-* (los de las Lambdas). Los de
+# GitHub se llaman github-matriculas-* a propósito: así no puede darse más
+# permisos a sí mismo. En una empresa se afinaría todavía más, recurso a recurso.
+resource "aws_iam_role_policy" "apply" {
   name = "matriculas-despliegue"
-  role = aws_iam_role.github.id
+  role = aws_iam_role.apply.id
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -187,17 +257,18 @@ resource "aws_iam_role_policy" "github" {
   })
 }
 
-output "aws_role_arn" {
-  description = "Copia este valor en la variable AWS_ROLE_ARN de GitHub."
-  value       = aws_iam_role.github.arn
+output "cuenta" {
+  value = local.account_id
 }
 
 output "tf_state_bucket" {
-  description = "Copia este valor en la variable TF_STATE_BUCKET de GitHub."
-  value       = aws_s3_bucket.tfstate.bucket
+  value = aws_s3_bucket.tfstate.bucket
 }
 
-output "aws_region" {
-  description = "Copia este valor en la variable AWS_REGION de GitHub."
-  value       = var.aws_region
+output "rol_plan" {
+  value = aws_iam_role.plan.arn
+}
+
+output "rol_apply" {
+  value = aws_iam_role.apply.arn
 }
