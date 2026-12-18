@@ -3,142 +3,198 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Encuesta · Taller Cloud</title>
+<title>Matrículas · Salesianos Pizarrales</title>
 <script src="config.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
-  :root { --ink:#0E1726; --paper:#F5F3EE; --acc:#B04A05; --line:#D9D3C5; --body:#3E4A5C; }
+  :root { --ink:#0E1726; --paper:#F5F3EE; --card:#FCFBF8; --acc:#B04A05; --line:#D9D3C5; --body:#3E4A5C;
+          --ok:#2F6F4E; --ko:#A3231F; --pend:#8A6D00; }
   * { box-sizing: border-box; }
   body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--paper); color:var(--ink); }
-  main { max-width: 640px; margin: 0 auto; padding: 24px 20px 48px; }
-  .env { display:inline-block; font: 600 14px/1 ui-monospace, monospace; letter-spacing:.08em; padding:8px 12px; border-radius:8px; color:#fff; }
-  .env.dev { background:#2F6F4E; } .env.pre { background:#B04A05; } .env.pro { background:var(--ink); }
-  h1 { font-size: 28px; line-height:1.2; margin: 16px 0 24px; }
-  .options { display:grid; gap:12px; }
-  button { font: 600 20px/1.2 inherit; font-family:inherit; padding:18px; border-radius:14px; border:2px solid var(--line); background:#FCFBF8; color:var(--ink); cursor:pointer; }
-  button:active { transform: scale(.98); }
-  button:disabled { opacity:.6; }
-  .msg { min-height: 24px; margin: 16px 0; font-weight:600; }
-  .msg.ok { color:#2F6F4E; } .msg.error { color:#A3231F; }
-  .row { margin: 10px 0; }
-  .label { display:flex; justify-content:space-between; font-weight:600; margin-bottom:6px; }
-  .track { height: 14px; background:#E6E1D6; border-radius:7px; overflow:hidden; }
-  .bar { height:100%; background:var(--acc); width:0; transition: width .4s ease; }
-  .total { color:var(--body); margin-top:12px; }
-  /* Vista para proyectar */
-  body.proyector main { max-width: 1400px; display:grid; grid-template-columns: 1fr 420px; gap: 64px; align-items:center; min-height:100vh; }
-  body.proyector h1 { font-size: 52px; }
-  body.proyector .options, body.proyector .msg { display:none; }
-  body.proyector .label { font-size: 28px; }
-  body.proyector .track { height: 28px; border-radius:14px; }
-  #qrbox { display:none; text-align:center; }
-  body.proyector #qrbox { display:block; }
-  #qr { background:#fff; padding:20px; border-radius:20px; display:inline-block; }
-  #qrbox p { font-size: 24px; font-weight:600; }
+  header { background:var(--ink); color:#F5F3EE; padding:20px 32px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  header h1 { font-size:22px; margin:0; flex:1; }
+  .env { font: 600 13px/1 ui-monospace, monospace; letter-spacing:.08em; padding:7px 10px; border-radius:6px; color:#fff; }
+  .env.dev { background:#2F6F4E; } .env.pre { background:#B04A05; } .env.pro { background:#5A2CA0; }
+  .svc { font-size:14px; padding:6px 10px; border-radius:999px; background:#16233A; }
+  .svc b { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; background:#8C9AB0; }
+  .svc.ok b { background:#4CC38A; } .svc.ko b { background:#FF5C5C; }
+  main { max-width:1100px; margin:0 auto; padding:28px 24px 48px; display:grid; grid-template-columns: 360px 1fr; gap:24px; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px; }
+  h2 { font-size:18px; margin:0 0 16px; }
+  label { display:block; font-size:13px; font-weight:600; color:var(--body); margin:12px 0 6px; }
+  input, select { width:100%; font:inherit; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  button { font:inherit; font-weight:600; cursor:pointer; border:0; border-radius:8px; padding:11px 14px; }
+  .primary { width:100%; margin-top:18px; background:var(--acc); color:#fff; }
+  .msg { min-height:22px; margin-top:12px; font-size:14px; font-weight:600; }
+  .msg.ok { color:var(--ok); } .msg.ko { color:var(--ko); }
+  .resumen { display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap; }
+  .kpi { flex:1; min-width:110px; border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .kpi span { display:block; font-size:24px; font-weight:700; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { text-align:left; color:var(--body); font-weight:600; border-bottom:2px solid var(--ink); padding:8px 6px; }
+  td { border-bottom:1px solid var(--line); padding:9px 6px; }
+  .estado { font-size:12px; font-weight:700; padding:4px 8px; border-radius:999px; color:#fff; }
+  .estado.pendiente { background:var(--pend); } .estado.aceptada { background:var(--ok); } .estado.rechazada { background:var(--ko); }
+  .acc { background:var(--ok); color:#fff; padding:6px 10px; margin-right:6px; }
+  .rej { background:var(--ko); color:#fff; padding:6px 10px; }
+  .vacio { color:var(--body); padding:16px 0; }
 </style>
 </head>
 <body>
+<header>
+  <span id="env" class="env">…</span>
+  <h1 id="titulo">Matrículas · Salesianos Pizarrales</h1>
+  <span id="svc-alta" class="svc"><b></b>Servicio de alta</span>
+  <span id="svc-consulta" class="svc"><b></b>Servicio de consulta</span>
+</header>
 <main>
-  <section>
-    <span id="env" class="env">…</span>
-    <h1 id="pregunta">Cargando la encuesta…</h1>
-    <div id="opciones" class="options"></div>
-    <p id="msg" class="msg" role="status"></p>
-    <div id="resultados"></div>
-    <p id="total" class="total"></p>
+  <section class="card" id="form-card">
+    <h2>Solicitar matrícula</h2>
+    <label for="nombre">Nombre y apellidos</label>
+    <input id="nombre" maxlength="80" autocomplete="off">
+    <label for="ciclo">Ciclo</label>
+    <select id="ciclo"></select>
+    <label for="curso">Curso</label>
+    <select id="curso"><option value="1">1.º</option><option value="2">2.º</option></select>
+    <button class="primary" id="enviar">Solicitar matrícula</button>
+    <p class="msg" id="msg" role="status"></p>
   </section>
-  <aside id="qrbox">
-    <div id="qr"></div>
-    <p>Escanea y vota</p>
-  </aside>
+  <section class="card">
+    <h2 id="lista-titulo">Estado de las matrículas</h2>
+    <div class="resumen">
+      <div class="kpi">Pendientes<span id="n-pendiente">–</span></div>
+      <div class="kpi">Aceptadas<span id="n-aceptada">–</span></div>
+      <div class="kpi">Rechazadas<span id="n-rechazada">–</span></div>
+    </div>
+    <table>
+      <thead><tr><th>Alumno</th><th>Ciclo</th><th>Curso</th><th>Estado</th><th id="th-acc"></th></tr></thead>
+      <tbody id="filas"><tr><td colspan="5" class="vacio">Cargando…</td></tr></tbody>
+    </table>
+  </section>
 </main>
 <script>
-  const cfg = window.ENCUESTA || {};
+  const cfg = window.MATRICULAS || {};
   const api = cfg.apiUrl;
-  const proyector = new URLSearchParams(location.search).has("proyector");
-  if (proyector) document.body.classList.add("proyector");
+  const secretaria = new URLSearchParams(location.search).has("secretaria");
 
   const envEl = document.getElementById("env");
   envEl.textContent = (cfg.environment || "?").toUpperCase();
   envEl.classList.add(cfg.environment || "dev");
+  if (secretaria) {
+    document.getElementById("titulo").textContent = "Secretaría · Matrículas";
+    document.getElementById("form-card").style.display = "none";
+    document.querySelector("main").style.gridTemplateColumns = "1fr";
+    document.getElementById("th-acc").textContent = "Acción";
+  }
 
-  const msg = document.getElementById("msg");
-  let opcionesPintadas = "";
+  function estadoServicio(id, ok) {
+    const el = document.getElementById(id);
+    el.classList.remove("ok", "ko");
+    el.classList.add(ok ? "ok" : "ko");
+  }
 
+  function celda(texto) { const td = document.createElement("td"); td.textContent = texto; return td; }
+
+  let ciclosPintados = "";
   function pintar(data) {
-    document.getElementById("pregunta").textContent = data.pregunta;
-    const nombres = data.resultados.map(r => r.opcion).join("|");
-    if (nombres !== opcionesPintadas) {
-      const cont = document.getElementById("opciones");
-      cont.innerHTML = "";
-      data.resultados.forEach(r => {
-        const b = document.createElement("button");
-        b.textContent = r.opcion;
-        b.onclick = () => votar(r.opcion, b);
-        cont.appendChild(b);
-      });
-      opcionesPintadas = nombres;
+    if (data.ciclos.join("|") !== ciclosPintados) {
+      const sel = document.getElementById("ciclo");
+      sel.innerHTML = "";
+      data.ciclos.forEach(c => { const o = document.createElement("option"); o.value = o.textContent = c; sel.appendChild(o); });
+      ciclosPintados = data.ciclos.join("|");
     }
-    const max = Math.max(1, ...data.resultados.map(r => r.votos));
-    const res = document.getElementById("resultados");
-    res.innerHTML = "";
-    data.resultados.forEach(r => {
-      const row = document.createElement("div");
-      row.className = "row";
-      const label = document.createElement("div");
-      label.className = "label";
-      const n = document.createElement("span"); n.textContent = r.opcion;
-      const v = document.createElement("span"); v.textContent = r.votos;
-      label.append(n, v);
-      const track = document.createElement("div"); track.className = "track";
-      const bar = document.createElement("div"); bar.className = "bar";
-      bar.style.width = (100 * r.votos / max) + "%";
-      track.appendChild(bar);
-      row.append(label, track);
-      res.appendChild(row);
+    for (const e of ["pendiente", "aceptada", "rechazada"]) {
+      document.getElementById("n-" + e).textContent = data.resumen[e] || 0;
+    }
+    const filas = document.getElementById("filas");
+    filas.innerHTML = "";
+    if (!data.matriculas.length) {
+      const tr = document.createElement("tr");
+      const td = celda("Todavía no hay matrículas."); td.colSpan = 5; td.className = "vacio";
+      tr.appendChild(td); filas.appendChild(tr);
+      return;
+    }
+    data.matriculas.forEach(m => {
+      const tr = document.createElement("tr");
+      tr.append(celda(m.nombre), celda(m.ciclo), celda(m.curso + ".º"));
+      const td = document.createElement("td");
+      const badge = document.createElement("span");
+      badge.className = "estado " + m.estado; badge.textContent = m.estado;
+      td.appendChild(badge); tr.appendChild(td);
+      const accion = document.createElement("td");
+      if (secretaria && m.estado === "pendiente") {
+        const a = document.createElement("button"); a.className = "acc"; a.textContent = "Aceptar";
+        a.onclick = () => cambiar(m.id, "aceptada");
+        const r = document.createElement("button"); r.className = "rej"; r.textContent = "Rechazar";
+        r.onclick = () => cambiar(m.id, "rechazada");
+        accion.append(a, r);
+      }
+      tr.appendChild(accion);
+      filas.appendChild(tr);
     });
-    document.getElementById("total").textContent = data.total + " votos";
   }
 
   async function cargar() {
     try {
-      const r = await fetch(api + "/results");
+      const r = await fetch(api + "/matriculas");
       if (!r.ok) throw new Error(r.status);
       pintar(await r.json());
+      estadoServicio("svc-consulta", true);
     } catch (e) {
-      document.getElementById("pregunta").textContent = "No se pueden cargar los resultados (" + e.message + ")";
+      estadoServicio("svc-consulta", false);
     }
   }
 
-  async function votar(opcion, boton) {
+  const msg = document.getElementById("msg");
+  async function enviar() {
+    const boton = document.getElementById("enviar");
     boton.disabled = true;
     try {
-      const r = await fetch(api + "/vote", {
+      const r = await fetch(api + "/matriculas", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ opcion })
+        body: JSON.stringify({
+          nombre: document.getElementById("nombre").value,
+          ciclo: document.getElementById("ciclo").value,
+          curso: Number(document.getElementById("curso").value)
+        })
       });
-      if (!r.ok) throw new Error(r.status);
-      pintar(await r.json());
-      msg.textContent = "¡Voto registrado!";
+      const data = await r.json().catch(() => ({}));
+      if (r.status >= 500 || r.status === 429) throw new Error(r.status);
+      estadoServicio("svc-alta", true);
+      if (!r.ok) { msg.textContent = data.error || ("Error " + r.status); msg.className = "msg ko"; return; }
+      msg.textContent = "Matrícula enviada. Estado: pendiente.";
       msg.className = "msg ok";
+      document.getElementById("nombre").value = "";
+      cargar();
     } catch (e) {
-      msg.textContent = "Error al votar (" + e.message + "). Soporte ya está avisado.";
-      msg.className = "msg error";
+      estadoServicio("svc-alta", false);
+      msg.textContent = "El servicio de alta no responde (" + e.message + "). Soporte ya está avisado.";
+      msg.className = "msg ko";
     } finally {
       boton.disabled = false;
     }
   }
 
-  if (proyector && window.QRCode) {
-    new QRCode(document.getElementById("qr"), {
-      text: location.origin + location.pathname,
-      width: 380, height: 380
-    });
+  async function cambiar(id, estado) {
+    try {
+      const r = await fetch(api + "/matriculas/" + encodeURIComponent(id), {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ estado })
+      });
+      if (!r.ok) throw new Error(r.status);
+      estadoServicio("svc-alta", true);
+      cargar();
+    } catch (e) {
+      estadoServicio("svc-alta", false);
+      alert("No se pudo cambiar el estado (" + e.message + ")");
+    }
   }
 
+  document.getElementById("enviar").onclick = enviar;
   cargar();
-  setInterval(cargar, proyector ? 2000 : 4000);
+  setInterval(cargar, 4000);
 </script>
 </body>
 </html>

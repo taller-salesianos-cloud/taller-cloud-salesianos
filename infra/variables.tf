@@ -14,13 +14,8 @@ variable "aws_region" {
   default     = "eu-south-2"
 }
 
-variable "question" {
-  description = "Pregunta de la encuesta."
-  type        = string
-}
-
-variable "options" {
-  description = "Respuestas posibles de la encuesta."
+variable "ciclos" {
+  description = "Ciclos formativos en los que se puede pedir matrícula."
   type        = list(string)
 }
 
@@ -30,8 +25,14 @@ variable "alert_email" {
   default     = ""
 }
 
-variable "lambda_reserved_concurrency" {
-  description = "Cuántas Lambdas pueden ejecutarse a la vez. -1 = sin límite propio."
+variable "api_rate_limit" {
+  description = "Peticiones por segundo que acepta la API de forma sostenida."
   type        = number
-  default     = -1
+  default     = 50
+}
+
+variable "api_burst_limit" {
+  description = "Pico de peticiones que acepta la API de golpe."
+  type        = number
+  default     = 100
 }

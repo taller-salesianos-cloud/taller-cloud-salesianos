@@ -1,6 +1,6 @@
 # Taller Cloud · Salesianos Pizarrales
 
-Una encuesta en directo que los alumnos votan desde el móvil, desplegada en AWS **como en una empresa de verdad**:
+Matrícula online para el centro, desplegada en AWS **como en una empresa de verdad**. Dos microservicios independientes: **alta** (pedir matrícula; secretaría acepta o rechaza) y **consulta** (ver el estado). Si uno falla, el otro sigue funcionando.
 
 - Toda la infraestructura escrita en **Terraform**. Nada se toca a mano.
 - Tres entornos: **dev → pre → pro**.
@@ -10,24 +10,25 @@ Una encuesta en directo que los alumnos votan desde el móvil, desplegada en AWS
 ## Arquitectura
 
 ```
-Móvil ──► S3 (web) ──► API Gateway ──► Lambda ──► DynamoDB
-                                         │
-                              CloudWatch (panel + alarmas) ──► SNS ──► correo de soporte
+                                  ┌─► Lambda "alta"     (escribe) ─┐
+Navegador ──► S3 (web) ──► API Gateway                                ├─► DynamoDB
+                                  └─► Lambda "consulta" (lee)     ─┘
+CloudWatch (panel + una alarma por servicio) ──► SNS ──► correo de soporte
 ```
 
-Todo es serverless: si nadie vota, no se paga. Se crea tres veces, una por entorno, con el mismo código.
+Todo es serverless: si nadie usa la app, no se paga. Se crea tres veces, una por entorno, con el mismo código.
 
 ## Qué hay en el repositorio
 
 | Carpeta | Qué es |
 |---|---|
 | `bootstrap/` | Se aplica **una vez** desde tu portátil: bucket del estado de Terraform y acceso de GitHub a AWS con OIDC. |
-| `infra/` | La encuesta en Terraform. Un fichero por pieza: `storage.tf`, `lambda.tf`, `api.tf`, `web.tf` y `monitoring.tf`. |
-| `infra/envs/` | Lo que cambia entre entornos: `comun.tfvars` (pregunta y opciones), `dev`/`pre`/`pro.tfvars` y dónde se guarda el estado de cada uno. |
-| `app/lambda/` | La API en Python. |
-| `app/web/` | La web. Con `?proyector=1` muestra un QR grande y los resultados. |
+| `infra/` | La aplicación en Terraform. Un fichero por pieza: `storage.tf`, `lambda.tf`, `api.tf`, `web.tf` y `monitoring.tf`. |
+| `infra/envs/` | Lo que cambia entre entornos: `comun.tfvars` (ciclos ofertados), `dev`/`pre`/`pro.tfvars` y dónde se guarda el estado de cada uno. |
+| `app/lambda/` | Los dos microservicios en Python: `alta.py` y `consulta.py`. |
+| `app/web/` | La web. Con `?secretaria=1` aparecen los botones de aceptar y rechazar. |
 | `.github/workflows/deploy.yml` | El pipeline: plan en cada Pull Request; dev, pre y pro al hacer merge. |
-| `scripts/` | Prueba tras el despliegue, simulador de votos y reseteo de votos. |
+| `scripts/` | Prueba tras el despliegue, simulador de matrículas y borrado de matrículas. |
 | `docs/guion.md` | El guion del taller, paso a paso. |
 
 ## Preparación (hazlo uno o dos días antes)
@@ -54,7 +55,7 @@ Apunta las tres salidas: `aws_role_arn`, `tf_state_bucket` y `aws_region`.
    - Las aprobaciones de entorno son gratis en repositorios públicos; en los privados hacen falta planes de pago de GitHub.
 2. **Settings → Secrets and variables → Actions → Variables**: crea `AWS_ROLE_ARN`, `TF_STATE_BUCKET` y `AWS_REGION` con las salidas del bootstrap.
 3. **Settings → Environments**: crea `dev`, `pre` y `pro`.
-   - En `pro`, activa **Required reviewers** y añade a Raúl (y a ti si quieres).
+   - En `pro`, activa **Required reviewers** y añade a quien aprueba (Raúl y/o tú).
    - Si vas a aprobar tú mismo tus despliegues, deja **desactivado** "Prevent self-review".
 4. **Settings → Branches**: protege `main` para que solo se cambie con Pull Request (opcional, pero muy de empresa).
 
@@ -67,10 +68,10 @@ Apunta las tres salidas: `aws_role_arn`, `tf_state_bucket` y `aws_region`.
 
 0. Antes del primer push, ejecuta `terraform fmt -recursive` en `infra/` y `bootstrap/` para dejar el formato como lo espera Terraform.
 1. Haz push a `main`. El pipeline crea dev y pre; en pro, aprueba el despliegue.
-2. En el log de cada job tienes las salidas: `web_url`, `projector_url`, `api_url` y `dashboard_url`.
-3. Prueba el QR con tu móvil y **ensaya el incidente entero** (`docs/guion.md`).
+2. En el log de cada job tienes las salidas: `web_url`, `secretaria_url`, `api_url` y `dashboard_url`.
+3. Pide y acepta una matrícula y **ensaya el incidente entero** (`docs/guion.md`).
 4. Graba un vídeo del ensayo como plan B.
-5. Deja los votos a cero: `./scripts/reset-votos.sh pro`.
+5. Deja los datos limpios: `./scripts/reset-matriculas.sh pro`.
 
 ## Después de la charla: borrar todo
 
@@ -89,4 +90,4 @@ Repite con `pre` y `dev`. Al final, vacía el bucket del estado y destruye `boot
 
 - **Región:** por defecto `eu-south-2` (España). Si algún servicio diera problemas allí, cambia a `eu-west-1` (Irlanda) en los `.tfvars`, en el bootstrap y en la variable `AWS_REGION`.
 - **Web por HTTP:** S3 publica la web sin HTTPS. Para el taller sobra; en un proyecto real se pondría CloudFront delante.
-- **Permisos del pipeline:** el rol de GitHub solo puede tocar los servicios de la encuesta y los roles `encuesta-*`. En una empresa se afinaría todavía más.
+- **Permisos del pipeline:** el rol de GitHub solo puede tocar los servicios de la aplicación y los roles `matriculas-*`. En una empresa se afinaría todavía más.

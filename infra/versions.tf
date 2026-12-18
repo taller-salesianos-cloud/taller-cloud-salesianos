@@ -24,7 +24,7 @@ provider "aws" {
   # a qué proyecto y entorno pertenece cada cosa en la consola de AWS.
   default_tags {
     tags = {
-      Proyecto      = "taller-cloud-salesianos"
+      Proyecto      = "matriculas-salesianos"
       Entorno       = var.environment
       GestionadoPor = "terraform"
     }
@@ -34,6 +34,6 @@ provider "aws" {
 data "aws_caller_identity" "current" {}
 
 locals {
-  # Prefijo de todos los nombres: encuesta-dev, encuesta-pre, encuesta-pro
-  name = "encuesta-${var.environment}"
+  # Prefijo de todos los nombres: matriculas-dev, matriculas-pre, matriculas-pro
+  name = "matriculas-${var.environment}"
 }

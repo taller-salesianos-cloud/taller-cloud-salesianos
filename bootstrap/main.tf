@@ -22,7 +22,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Proyecto      = "taller-cloud-salesianos"
+      Proyecto      = "matriculas-salesianos"
       GestionadoPor = "terraform"
     }
   }
@@ -48,7 +48,7 @@ locals {
 
 # ---------- 1. Bucket del estado de Terraform ----------
 resource "aws_s3_bucket" "tfstate" {
-  bucket = "encuesta-tfstate-${local.account_id}"
+  bucket = "matriculas-tfstate-${local.account_id}"
 }
 
 resource "aws_s3_bucket_versioning" "tfstate" {
@@ -84,7 +84,7 @@ resource "aws_iam_openid_connect_provider" "github" {
 
 # ---------- 3. Rol que asume GitHub Actions ----------
 resource "aws_iam_role" "github" {
-  name = "encuesta-github-actions"
+  name = "matriculas-github-actions"
 
   # Solo los workflows de ESTE repositorio pueden usar el rol
   assume_role_policy = jsonencode({
@@ -101,17 +101,17 @@ resource "aws_iam_role" "github" {
   })
 }
 
-# Permisos del pipeline: solo los servicios que usa la encuesta.
+# Permisos del pipeline: solo los servicios que usa la aplicación de matrículas.
 # En una empresa se afinarían todavía más, recurso a recurso.
 resource "aws_iam_role_policy" "github" {
-  name = "encuesta-despliegue"
+  name = "matriculas-despliegue"
   role = aws_iam_role.github.id
 
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
       {
-        Sid    = "ServiciosDeLaEncuesta"
+        Sid    = "ServiciosDeMatriculas"
         Effect = "Allow"
         Action = [
           "s3:*",
@@ -125,7 +125,7 @@ resource "aws_iam_role_policy" "github" {
         Resource = "*"
       },
       {
-        Sid    = "SoloRolesDeLaEncuesta"
+        Sid    = "SoloRolesDeMatriculas"
         Effect = "Allow"
         Action = [
           "iam:GetRole",
@@ -144,7 +144,7 @@ resource "aws_iam_role_policy" "github" {
           "iam:DetachRolePolicy",
           "iam:ListInstanceProfilesForRole",
         ]
-        Resource = "arn:aws:iam::${local.account_id}:role/encuesta-*"
+        Resource = "arn:aws:iam::${local.account_id}:role/matriculas-*"
       },
     ]
   })

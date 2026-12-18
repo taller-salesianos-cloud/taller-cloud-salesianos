@@ -9,3 +9,6 @@ infra/build/
 # Sistema
 .DS_Store
 __pycache__/
+
+# Ficheros antiguos pendientes de borrar
+_to_delete/

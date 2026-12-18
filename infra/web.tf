@@ -1,11 +1,11 @@
-# Bucket S3 con la web de la encuesta, publicada como web estática.
+# Bucket S3 con la web de matrículas, publicada como web estática.
 # El nombre lleva el ID de la cuenta porque los nombres de bucket son únicos en todo AWS.
 resource "aws_s3_bucket" "web" {
   bucket        = "${local.name}-web-${data.aws_caller_identity.current.account_id}"
   force_destroy = true
 }
 
-# Esta web es pública a propósito (los alumnos la abren con el QR).
+# Esta web es pública a propósito para el taller (riesgo aceptado y documentado).
 # En un proyecto real se pondría CloudFront delante y el bucket sería privado.
 resource "aws_s3_bucket_public_access_block" "web" {
   bucket                  = aws_s3_bucket.web.id
@@ -53,7 +53,7 @@ resource "aws_s3_object" "index" {
 resource "aws_s3_object" "config" {
   bucket = aws_s3_bucket.web.id
   key    = "config.js"
-  content = "window.ENCUESTA = ${jsonencode({
+  content = "window.MATRICULAS = ${jsonencode({
     apiUrl      = aws_apigatewayv2_api.this.api_endpoint
     environment = var.environment
   })};"

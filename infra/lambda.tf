@@ -1,26 +1,42 @@
+# ------------------------------------------------------------------
+# Dos microservicios independientes, cada uno con su Lambda, su rol
+# y sus permisos. Si uno se rompe, el otro sigue funcionando.
+# ------------------------------------------------------------------
 locals {
-  # Permisos que tiene la Lambda sobre la tabla de votos.
-  #   - UpdateItem: sumar un voto
-  #   - Scan:       leer los resultados
-  #
-  # INCIDENTE DEL TALLER: en la Pull Request de "limpieza de permisos"
-  # se quita "dynamodb:UpdateItem" de esta lista. Los resultados se siguen
-  # viendo, pero votar falla con AccessDeniedException.
-  dynamodb_actions = [
-    "dynamodb:UpdateItem",
-    "dynamodb:Scan",
-  ]
+  services = {
+    # Escribe: crea matrículas y cambia su estado
+    alta = {
+      file = "alta.py"
+      # INCIDENTE DEL TALLER: en la Pull Request de "limpieza de permisos"
+      # se quita "dynamodb:PutItem". Ya no se pueden crear matrículas,
+      # pero el servicio de consulta sigue funcionando.
+      dynamodb_actions = [
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+      ]
+    }
+    # Solo lee: listado y detalle de matrículas
+    consulta = {
+      file = "consulta.py"
+      dynamodb_actions = [
+        "dynamodb:GetItem",
+        "dynamodb:Scan",
+      ]
+    }
+  }
 }
 
-# Empaqueta el código de app/lambda en un .zip
-data "archive_file" "lambda" {
+# Empaqueta el código de cada microservicio en su propio .zip
+data "archive_file" "service" {
+  for_each    = local.services
   type        = "zip"
-  source_dir  = "${path.module}/../app/lambda"
-  output_path = "${path.module}/build/lambda-${var.environment}.zip"
+  source_file = "${path.module}/../app/lambda/${each.value.file}"
+  output_path = "${path.module}/build/${each.key}-${var.environment}.zip"
 }
 
-resource "aws_iam_role" "lambda" {
-  name = "${local.name}-lambda"
+resource "aws_iam_role" "service" {
+  for_each = local.services
+  name     = "${local.name}-${each.key}"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -33,54 +49,55 @@ resource "aws_iam_role" "lambda" {
 }
 
 # Permiso básico para escribir logs en CloudWatch
-resource "aws_iam_role_policy_attachment" "lambda_logs" {
-  role       = aws_iam_role.lambda.name
+resource "aws_iam_role_policy_attachment" "logs" {
+  for_each   = local.services
+  role       = aws_iam_role.service[each.key].name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
-# Permisos mínimos sobre la tabla: solo lo que hace falta, solo en esta tabla
-resource "aws_iam_role_policy" "lambda_dynamodb" {
-  name = "${local.name}-dynamodb"
-  role = aws_iam_role.lambda.id
+# Mínimo privilegio: cada servicio, solo lo que necesita y solo sobre esta tabla
+resource "aws_iam_role_policy" "dynamodb" {
+  for_each = local.services
+  name     = "${local.name}-${each.key}-dynamodb"
+  role     = aws_iam_role.service[each.key].id
 
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
       Effect   = "Allow"
-      Action   = local.dynamodb_actions
-      Resource = aws_dynamodb_table.votes.arn
+      Action   = each.value.dynamodb_actions
+      Resource = aws_dynamodb_table.matriculas.arn
     }]
   })
 }
 
-resource "aws_cloudwatch_log_group" "lambda" {
-  name              = "/aws/lambda/${local.name}"
+resource "aws_cloudwatch_log_group" "service" {
+  for_each          = local.services
+  name              = "/aws/lambda/${local.name}-${each.key}"
   retention_in_days = 7
 }
 
-resource "aws_lambda_function" "api" {
-  function_name    = local.name
-  role             = aws_iam_role.lambda.arn
+resource "aws_lambda_function" "service" {
+  for_each         = local.services
+  function_name    = "${local.name}-${each.key}"
+  role             = aws_iam_role.service[each.key].arn
   runtime          = "python3.13"
-  handler          = "handler.lambda_handler"
-  filename         = data.archive_file.lambda.output_path
-  source_code_hash = data.archive_file.lambda.output_base64sha256
+  handler          = "${trimsuffix(each.value.file, ".py")}.lambda_handler"
+  filename         = data.archive_file.service[each.key].output_path
+  source_code_hash = data.archive_file.service[each.key].output_base64sha256
   timeout          = 5
   memory_size      = 128
 
-  reserved_concurrent_executions = var.lambda_reserved_concurrency
-
   environment {
     variables = {
-      TABLE_NAME  = aws_dynamodb_table.votes.name
-      QUESTION    = var.question
-      OPTIONS     = jsonencode(var.options)
+      TABLE_NAME  = aws_dynamodb_table.matriculas.name
+      CICLOS      = jsonencode(var.ciclos)
       ENVIRONMENT = var.environment
     }
   }
 
   depends_on = [
-    aws_cloudwatch_log_group.lambda,
-    aws_iam_role_policy_attachment.lambda_logs,
+    aws_cloudwatch_log_group.service,
+    aws_iam_role_policy_attachment.logs,
   ]
 }

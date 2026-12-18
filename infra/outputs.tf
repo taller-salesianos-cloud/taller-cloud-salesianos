@@ -1,15 +1,15 @@
 output "web_url" {
-  description = "Web de la encuesta (la que se abre con el QR)."
+  description = "Web de matrículas para alumnos."
   value       = "http://${aws_s3_bucket_website_configuration.web.website_endpoint}"
 }
 
-output "projector_url" {
-  description = "Vista para proyectar: QR grande y resultados en directo."
-  value       = "http://${aws_s3_bucket_website_configuration.web.website_endpoint}/?proyector=1"
+output "secretaria_url" {
+  description = "La misma web en modo secretaría: aceptar o rechazar matrículas."
+  value       = "http://${aws_s3_bucket_website_configuration.web.website_endpoint}/?secretaria=1"
 }
 
 output "api_url" {
-  description = "URL de la API de la encuesta."
+  description = "URL de la API de matrículas."
   value       = aws_apigatewayv2_api.this.api_endpoint
 }
 
@@ -19,6 +19,6 @@ output "dashboard_url" {
 }
 
 output "table_name" {
-  description = "Tabla de DynamoDB con los votos."
-  value       = aws_dynamodb_table.votes.name
+  description = "Tabla de DynamoDB con las matrículas."
+  value       = aws_dynamodb_table.matriculas.name
 }
